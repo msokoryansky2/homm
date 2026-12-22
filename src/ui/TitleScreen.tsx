@@ -124,6 +124,24 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         <MusicControl />
       </div>
 
+      {/* Discreet Lower-Right Release Version Stamp */}
+      <div
+        className="font-heading"
+        style={{
+          position: 'fixed',
+          bottom: 10,
+          right: 16,
+          zIndex: 5,
+          pointerEvents: 'none',
+          fontSize: 12,
+          letterSpacing: '0.06em',
+          color: 'rgba(235, 217, 178, 0.72)',
+          textShadow: '0 1px 4px rgba(0, 0, 0, 0.95)',
+        }}
+      >
+        {__APP_VERSION__}
+      </div>
+
       {/* Top Block: Title + Centered Kingdoms + Sleek Wide Hero Bar (sits cleanly in upper sky!) */}
       <div
         style={{
