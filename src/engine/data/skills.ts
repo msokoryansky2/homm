@@ -116,9 +116,9 @@ export const SECONDARY_SKILLS: Record<SecondarySkillId, SecondarySkillDef> = {
     name: 'Necromancy',
     icon: '☠️',
     descriptions: [
-      'Raises 15% of fallen living enemies as Bonewalkers after battle.',
-      'Raises 25% of fallen living enemies as Bonewalkers after battle.',
-      'Raises 35% of fallen living enemies as Bonewalkers after battle.',
+      'Raises 15% of fallen living enemies as Skeletons after battle.',
+      'Raises 25% of fallen living enemies as Skeletons after battle.',
+      'Raises 35% of fallen living enemies as Skeletons after battle.',
     ],
   },
 };

@@ -6,11 +6,11 @@
 ---
 
 ## 1. Painted Fantasy Asset Pack — COMPLETED!
-- [x] **Wildwood Units:** Pixie, Stonekin/Ironbeard, Woodstrider/Sylvan Marksman, Thornmage/Arch-Shaman, Silverhorn, Firebird
-- [x] **Vanguard Units:** Footman, Bowman/Longbowman, Halberdier/Gilded Halberdier, Bladesman/Royal Guard, Lancer/Banner Knight, Templar/Sunblade
-- [x] **Cinderhold Units:** Wildrider, Stonewing, Skyclaw, Hornblade/Hornlord, Manyfang, Emerald Drake/Crimson Wyrm/Obsidian Wyrm
-- [x] **Duskveil Units:** Bonewalker, Shambler/Blighthusk, Tombguard/Pharaoh Guard, Nightstalker/Crimson Baron, Deathcaster/Dread Necromage, Skeletal Wyrm
-- [x] **Adventure Map Mines & Landmarks:** Sawmill, Ore Mine, Rare Mine, Gold Mine, Treasure Chest, Windmill, Magic Well, Sun Shrine, Wyrm Vault, Ancient Crypt, Watchtower
+- [x] **Wildwood Units:** Sprite, Dwarf/Battle Dwarf, Elf/Grand Elf, Druid/Greater Druid, Unicorn, Phoenix
+- [x] **Vanguard Units:** Squire, Archer/Ranger, Pikeman/Veteran Pikeman, Swordsman/Master Swordsman, Cavalier/Champion, Paladin/Crusader
+- [x] **Cinderhold Units:** Centaur, Gargoyle, Griffin, Minotaur/Minotaur King, Hydra, Green Dragon/Red Dragon/Black Dragon
+- [x] **Duskveil Units:** Skeleton, Zombie/Braineater, Mummy/Royal Mummy, Vampire/Vampire Lord, Lich/Archlich, Bone Dragon
+- [x] **Adventure Map Mines & Landmarks:** Sawmill, Ore Mine, Rare Mine, Gold Mine, Treasure Chest, Windmill, Magic Well, Sun Shrine, Dragon Vault, Ancient Crypt, Watchtower
 - [x] **Adventure Props & Combat Obstacles:** Lush Oak Grove, Pine Cluster, Gnarled Dead Tree, Snow-Capped Mountain Peak, Mossy Boulders, Fallen Mossy Log, Volcanic Crystal Cluster, Ruined Stone Pillar
 - [x] **Resource & Pickup Icons:** Gold, Wood, Ore, Mercury, Sulfur, Crystal, Gems, Relic Pedestal (wired into Top Bar, Town Screen, and Adventure Map!)
 - [x] **Unique Artifact Icons (23 items):** Hand-painted art for every artifact (including *Sovereign's Golden Chalice*, *Diadem of the Tactician*, *Colossus Broadsword*, *Sphere of Gales*, *Grimoire of Secrets*) wired into Hero Screen, Hero Exchange, Codex, and Adventure Map pickups!

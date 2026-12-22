@@ -1830,10 +1830,10 @@ export function applyCombatOutcomeToGame(state: GameState, combat: CombatState):
     // Necromancy skeletons
     if (res.skeletonsRaised > 0) {
       addUnitToArmy(attackerHero.army, 'skeleton', res.skeletonsRaised);
-      addLog(state, `☠️ Necromancy raised ${res.skeletonsRaised} Bonewalkers for ${attackerHero.name}!`, 'combat');
+      addLog(state, `☠️ Necromancy raised ${res.skeletonsRaised} Skeletons for ${attackerHero.name}!`, 'combat');
     }
 
-    // Clear defeated wandering monster, Vault / Wyrm Vault, or capture External Dwelling!
+    // Clear defeated wandering monster, Vault / Dragon Vault, or capture External Dwelling!
     if (defenderObj) {
       if (defenderObj.type === 'vault') {
         const vGold = defenderObj.vaultGold ?? 6000;

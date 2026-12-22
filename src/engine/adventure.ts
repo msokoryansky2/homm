@@ -248,7 +248,7 @@ export function moveHeroAlongPath(
     // Check wandering monster on tile
     if (targetTile.objectId) {
       const obj = state.objects.find((o) => o.id === targetTile.objectId && !o.consumed);
-      // Guarded Vault / Wyrm Vault combat!
+      // Guarded Vault / Dragon Vault combat!
       if (obj && obj.type === 'vault' && obj.vaultArmy && obj.vaultArmy.length > 0) {
         const leadUnit = UNITS[obj.vaultArmy[0].unitId];
         const combatContext: CombatContext = {

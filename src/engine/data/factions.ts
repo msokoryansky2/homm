@@ -25,7 +25,7 @@ export const FACTIONS: Record<FactionId, FactionDef> = {
         startingSpell: 'bless',
         specialty: {
           name: 'Cavalry Commander',
-          description: '+2 Attack, +2 Defense & +1 Speed to Lancers and Banner Knights.',
+          description: '+2 Attack, +2 Defense & +1 Speed to Cavaliers and Champions.',
           unitIds: ['cavalier', 'champion'],
           unitAttackBonus: 2,
           unitDefenseBonus: 2,
@@ -41,7 +41,7 @@ export const FACTIONS: Record<FactionId, FactionDef> = {
         startingSpell: 'haste',
         specialty: {
           name: 'Master Bowyer',
-          description: '+2 Attack, +1 Defense & +15% Ranged Damage to Bowmen and Longbowmen.',
+          description: '+2 Attack, +1 Defense & +15% Ranged Damage to Archers and Rangers.',
           unitIds: ['archer', 'ranger'],
           unitAttackBonus: 2,
           unitDefenseBonus: 1,
@@ -57,7 +57,7 @@ export const FACTIONS: Record<FactionId, FactionDef> = {
         startingSpell: 'shield',
         specialty: {
           name: 'Phalanx Warden',
-          description: '+2 Attack, +3 Defense & +1 Speed to Halberdiers and Gilded Halberdiers.',
+          description: '+2 Attack, +3 Defense & +1 Speed to Pikemen and Veteran Pikemen.',
           unitIds: ['pikeman', 'veteran_pikeman'],
           unitAttackBonus: 2,
           unitDefenseBonus: 3,
@@ -67,13 +67,13 @@ export const FACTIONS: Record<FactionId, FactionDef> = {
       {
         id: 'vanguard_astrid',
         name: 'Dame Astrid',
-        title: 'Sunblade Champion',
+        title: 'Crusader Champion',
         portrait: './assets/hero_knight_4.jpg',
         startingSkill: 'offense',
         startingSpell: 'bless',
         specialty: {
           name: 'Order of the Sun',
-          description: '+2 Attack, +2 Defense & +1 Speed to Templars and Sunblades.',
+          description: '+2 Attack, +2 Defense & +1 Speed to Paladins and Crusaders.',
           unitIds: ['paladin', 'crusader'],
           unitAttackBonus: 2,
           unitDefenseBonus: 2,
@@ -89,7 +89,7 @@ export const FACTIONS: Record<FactionId, FactionDef> = {
         startingSpell: 'haste',
         specialty: {
           name: 'Master of Steel',
-          description: '+2 Attack, +2 Defense & +1 Speed to Bladesmen and Royal Guards.',
+          description: '+2 Attack, +2 Defense & +1 Speed to Swordsmen and Master Swordsmen.',
           unitIds: ['swordsman', 'master_swordsman'],
           unitAttackBonus: 2,
           unitDefenseBonus: 2,
@@ -119,7 +119,7 @@ export const FACTIONS: Record<FactionId, FactionDef> = {
         startingSpell: 'haste',
         specialty: {
           name: 'Swift March',
-          description: '+2 Adventure Movement & +2 Attack/Defense to Footmen.',
+          description: '+2 Adventure Movement & +2 Attack/Defense to Squires.',
           movementBonus: 2,
           unitIds: ['squire'],
           unitAttackBonus: 2,
@@ -143,8 +143,8 @@ export const FACTIONS: Record<FactionId, FactionDef> = {
     ],
     dwellingNames: [
       'Militia Hall',
-      'Bowyer Yard',
-      'Halberdier Keep',
+      'Archery Range',
+      'Pikeman Keep',
       'Garrison Yard',
       'Tilt Lists',
       'Sunlit Abbey',
@@ -162,7 +162,7 @@ export const FACTIONS: Record<FactionId, FactionDef> = {
     castleSprite: './assets/castle_sorceress.png',
     heroSprite: './assets/map_hero_sorceress.png',
     description:
-      'Swift woodland guardians, lethal Sylvan marksmen, spell-warded Stonekin, and the blazing Firebird.',
+      'Swift woodland guardians, lethal Grand Elves, spell-warded Dwarves, and the blazing Phoenix.',
     statWeights: { attack: 15, defense: 20, spellPower: 30, knowledge: 35 },
     startingStats: { attack: 1, defense: 1, spellPower: 2, knowledge: 3 },
     heroTemplates: [
@@ -189,7 +189,7 @@ export const FACTIONS: Record<FactionId, FactionDef> = {
         startingSpell: 'bless',
         specialty: {
           name: 'Glade Marksman',
-          description: '+2 Attack, +1 Defense & +1 Speed to Woodstriders and Sylvan Marksmen.',
+          description: '+2 Attack, +1 Defense & +1 Speed to Elves and Grand Elves.',
           unitIds: ['elf', 'grand_elf'],
           unitAttackBonus: 2,
           unitDefenseBonus: 1,
@@ -199,13 +199,13 @@ export const FACTIONS: Record<FactionId, FactionDef> = {
       {
         id: 'wildwood_faelin',
         name: 'Faelin',
-        title: 'Pixie Matron',
+        title: 'Sprite Matron',
         portrait: './assets/hero_sorceress_3.jpg',
         startingSkill: 'luck',
         startingSpell: 'haste',
         specialty: {
           name: 'Fey Flurry',
-          description: '+2 Attack, +2 Defense & +1 Speed to Pixies.',
+          description: '+2 Attack, +2 Defense & +1 Speed to Sprites.',
           unitIds: ['sprite'],
           unitAttackBonus: 2,
           unitDefenseBonus: 2,
@@ -215,13 +215,13 @@ export const FACTIONS: Record<FactionId, FactionDef> = {
       {
         id: 'wildwood_torin',
         name: 'Torin',
-        title: 'Stonekin Forge-Lord',
+        title: 'Dwarven Forge-Lord',
         portrait: './assets/hero_sorceress_4.jpg',
         startingSkill: 'armorer',
         startingSpell: 'shield',
         specialty: {
-          name: 'Ironbeard Guard',
-          description: '+2 Attack, +2 Defense & +1 Speed to Stonekin and Ironbeards.',
+          name: 'Battle Dwarf Guard',
+          description: '+2 Attack, +2 Defense & +1 Speed to Dwarves and Battle Dwarves.',
           unitIds: ['dwarf', 'battle_dwarf'],
           unitAttackBonus: 2,
           unitDefenseBonus: 2,
@@ -231,13 +231,13 @@ export const FACTIONS: Record<FactionId, FactionDef> = {
       {
         id: 'wildwood_morwen',
         name: 'Morwen',
-        title: 'Elder Shaman',
+        title: 'Elder Druid',
         portrait: './assets/hero_sorceress_5.jpg',
         startingSkill: 'wisdom',
         startingSpell: 'lightning_bolt',
         specialty: {
           name: 'Circle of Runes',
-          description: '+2 Attack, +1 Defense & +15% Ranged Damage to Thornmages and Arch-Shamans.',
+          description: '+2 Attack, +1 Defense & +15% Ranged Damage to Druids and Greater Druids.',
           unitIds: ['druid', 'greater_druid'],
           unitAttackBonus: 2,
           unitDefenseBonus: 1,
@@ -253,7 +253,7 @@ export const FACTIONS: Record<FactionId, FactionDef> = {
         startingSpell: 'fireball',
         specialty: {
           name: 'Sunfire Wings',
-          description: '+2 Attack, +2 Defense & +1 Speed to Firebirds.',
+          description: '+2 Attack, +2 Defense & +1 Speed to Phoenixes.',
           unitIds: ['phoenix'],
           unitAttackBonus: 2,
           unitDefenseBonus: 2,
@@ -263,13 +263,13 @@ export const FACTIONS: Record<FactionId, FactionDef> = {
       {
         id: 'wildwood_lorian',
         name: 'Lorian',
-        title: 'Silverhorn Rider',
+        title: 'Unicorn Rider',
         portrait: './assets/hero_sorceress_7.jpg',
         startingSkill: 'leadership',
         startingSpell: 'bless',
         specialty: {
           name: 'Silver Meadow',
-          description: '+2 Attack, +2 Defense & +1 Speed to Silverhorns.',
+          description: '+2 Attack, +2 Defense & +1 Speed to Unicorns.',
           unitIds: ['unicorn'],
           unitAttackBonus: 2,
           unitDefenseBonus: 2,
@@ -293,7 +293,7 @@ export const FACTIONS: Record<FactionId, FactionDef> = {
     ],
     dwellingNames: [
       'Canopy Roost',
-      'Hillfolk Forge',
+      'Dwarf Forge',
       'Glade Lodge',
       'Rune Circle',
       'Silver Meadow',
@@ -312,7 +312,7 @@ export const FACTIONS: Record<FactionId, FactionDef> = {
     castleSprite: './assets/castle_warlock.png',
     heroSprite: './assets/map_hero_warlock.png',
     description:
-      'Raw arcane destructive power commanding fierce crag beasts, multi-headed Manyfangs, and spell-immune Obsidian Wyrms.',
+      'Raw arcane destructive power commanding fierce crag beasts, multi-headed Hydras, and spell-immune Black Dragons.',
     statWeights: { attack: 20, defense: 15, spellPower: 45, knowledge: 20 },
     startingStats: { attack: 1, defense: 1, spellPower: 3, knowledge: 2 },
     heroTemplates: [
@@ -333,13 +333,13 @@ export const FACTIONS: Record<FactionId, FactionDef> = {
       {
         id: 'cinder_sable',
         name: 'Sable',
-        title: 'Wyrm Tamer',
+        title: 'Dragon Tamer',
         portrait: './assets/hero_warlock_2.jpg',
         startingSkill: 'scouting',
         startingSpell: 'magic_arrow',
         specialty: {
-          name: 'Wyrm Tamer',
-          description: '+2 Attack, +2 Defense & +1 Speed to Emerald Drakes, Crimson & Obsidian Wyrms.',
+          name: 'Dragon Tamer',
+          description: '+2 Attack, +2 Defense & +1 Speed to Green, Red & Black Dragons.',
           unitIds: ['green_dragon', 'red_dragon', 'black_dragon'],
           unitAttackBonus: 2,
           unitDefenseBonus: 2,
@@ -355,7 +355,7 @@ export const FACTIONS: Record<FactionId, FactionDef> = {
         startingSpell: 'haste',
         specialty: {
           name: 'Horned Chieftain',
-          description: '+2 Attack, +2 Defense & +1 Speed to Hornblades and Hornlords.',
+          description: '+2 Attack, +2 Defense & +1 Speed to Minotaurs and Minotaur Kings.',
           unitIds: ['minotaur', 'minotaur_king'],
           unitAttackBonus: 2,
           unitDefenseBonus: 2,
@@ -371,7 +371,7 @@ export const FACTIONS: Record<FactionId, FactionDef> = {
         startingSpell: 'slow',
         specialty: {
           name: 'Brood Keeper',
-          description: '+2 Attack, +2 Defense & +1 Speed to Manyfangs.',
+          description: '+2 Attack, +2 Defense & +1 Speed to Hydras.',
           unitIds: ['hydra'],
           unitAttackBonus: 2,
           unitDefenseBonus: 2,
@@ -387,7 +387,7 @@ export const FACTIONS: Record<FactionId, FactionDef> = {
         startingSpell: 'haste',
         specialty: {
           name: 'Winged Host',
-          description: '+2 Attack, +1 Defense & +1 Speed to Stonewings and Skyclaws.',
+          description: '+2 Attack, +1 Defense & +1 Speed to Gargoyles and Griffins.',
           unitIds: ['gargoyle', 'griffin'],
           unitAttackBonus: 2,
           unitDefenseBonus: 1,
@@ -417,7 +417,7 @@ export const FACTIONS: Record<FactionId, FactionDef> = {
         startingSpell: 'magic_arrow',
         specialty: {
           name: 'Highland Volley',
-          description: '+2 Attack, +1 Defense & +15% Ranged Damage to Wildriders.',
+          description: '+2 Attack, +1 Defense & +15% Ranged Damage to Centaurs.',
           unitIds: ['centaur'],
           unitAttackBonus: 2,
           unitDefenseBonus: 1,
@@ -443,10 +443,10 @@ export const FACTIONS: Record<FactionId, FactionDef> = {
     dwellingNames: [
       'Steppe Den',
       'Stone Belfry',
-      'Skyclaw Crag',
+      'Griffin Crag',
       'Horned Maze',
       'Venom Tarn',
-      'Wyrm Roost',
+      'Dragon Roost',
     ],
     townNames: ['Embercrag', 'Scorchpeak', 'Slagspire', 'Sootwatch', 'Pyrehold'],
   },
@@ -461,7 +461,7 @@ export const FACTIONS: Record<FactionId, FactionDef> = {
     castleSprite: './assets/castle_necromancer.png',
     heroSprite: './assets/map_hero_necromancer.png',
     description:
-      'Relentless undead hosts immune to morale, self-healing Crimson Barons, AoE Dread Necromages, and endless Bonewalkers raised from battle.',
+      'Relentless undead hosts immune to morale, self-healing Vampire Lords, AoE Archliches, and endless Skeletons raised from battle.',
     statWeights: { attack: 20, defense: 20, spellPower: 35, knowledge: 25 },
     startingStats: { attack: 1, defense: 1, spellPower: 2, knowledge: 2 },
     heroTemplates: [
@@ -474,7 +474,7 @@ export const FACTIONS: Record<FactionId, FactionDef> = {
         startingSpell: 'slow',
         specialty: {
           name: 'Master of Bones',
-          description: '+10% Necromancy raising rate & +1 Attack/Defense to Bonewalkers.',
+          description: '+10% Necromancy raising rate & +1 Attack/Defense to Skeletons.',
           unitIds: ['skeleton'],
           unitAttackBonus: 1,
           unitDefenseBonus: 1,
@@ -490,7 +490,7 @@ export const FACTIONS: Record<FactionId, FactionDef> = {
         startingSpell: 'curse',
         specialty: {
           name: 'Night Sovereign',
-          description: '+2 Attack, +2 Defense & +1 Speed to Nightstalkers and Crimson Barons.',
+          description: '+2 Attack, +2 Defense & +1 Speed to Vampires and Vampire Lords.',
           unitIds: ['vampire', 'vampire_lord'],
           unitAttackBonus: 2,
           unitDefenseBonus: 2,
@@ -500,13 +500,13 @@ export const FACTIONS: Record<FactionId, FactionDef> = {
       {
         id: 'dusk_xander',
         name: 'Xander',
-        title: 'Grand Deathcaster',
+        title: 'Grand Lich',
         portrait: './assets/hero_necromancer_3.jpg',
         startingSkill: 'wisdom',
         startingSpell: 'magic_arrow',
         specialty: {
           name: 'Death Cloud Master',
-          description: '+2 Attack, +1 Defense & +15% Ranged Damage to Deathcasters and Dread Necromages.',
+          description: '+2 Attack, +1 Defense & +15% Ranged Damage to Liches and Archliches.',
           unitIds: ['lich', 'power_lich'],
           unitAttackBonus: 2,
           unitDefenseBonus: 1,
@@ -522,7 +522,7 @@ export const FACTIONS: Record<FactionId, FactionDef> = {
         startingSpell: 'slow',
         specialty: {
           name: 'Risen Warband',
-          description: '+2 Attack, +2 Defense & +1 Speed to Shamblers and Blighthusks.',
+          description: '+2 Attack, +2 Defense & +1 Speed to Zombies and Braineaters.',
           unitIds: ['zombie', 'mutant_zombie'],
           unitAttackBonus: 2,
           unitDefenseBonus: 2,
@@ -538,7 +538,7 @@ export const FACTIONS: Record<FactionId, FactionDef> = {
         startingSpell: 'curse',
         specialty: {
           name: 'Eternal Dynasty',
-          description: '+2 Attack, +2 Defense & +1 Speed to Tombguards and Pharaoh Guards.',
+          description: '+2 Attack, +2 Defense & +1 Speed to Mummies and Royal Mummies.',
           unitIds: ['mummy', 'royal_mummy'],
           unitAttackBonus: 2,
           unitDefenseBonus: 2,
@@ -548,13 +548,13 @@ export const FACTIONS: Record<FactionId, FactionDef> = {
       {
         id: 'dusk_malrik',
         name: 'Malrik',
-        title: 'Wyrm Binder',
+        title: 'Dragon Binder',
         portrait: './assets/hero_necromancer_6.jpg',
         startingSkill: 'offense',
         startingSpell: 'haste',
         specialty: {
           name: 'Dread Flight',
-          description: '+2 Attack, +2 Defense & +1 Speed to Skeletal Wyrms.',
+          description: '+2 Attack, +2 Defense & +1 Speed to Bone Dragons.',
           unitIds: ['bone_dragon'],
           unitAttackBonus: 2,
           unitDefenseBonus: 2,

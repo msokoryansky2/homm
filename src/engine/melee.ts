@@ -224,7 +224,7 @@ export function generateArmyByBudget(
       const chain = getUnitUpgradeChain(baseId);
       if (targetPower < 6500) return chain[0].id; // Skirmish: base troops
       if (targetPower < 22000) return chain[Math.min(chain.length - 1, Math.random() < 0.65 ? 1 : 0)].id; // Mid-game: mix of upgraded & base
-      return chain[chain.length - 1].id; // Epic: elite max-upgraded troops (Obsidian Wyrms, Sunblades, Sylvan Marksmen!)
+      return chain[chain.length - 1].id; // Epic: elite max-upgraded troops (Black Dragons, Crusaders, Grand Elves!)
     });
     if (targetPower < 6500) {
       chosenUnits = fUnits.slice(0, Math.min(numSlots, 5));

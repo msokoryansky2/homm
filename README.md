@@ -5,11 +5,11 @@ A self-contained, browser-based turn-based fantasy strategy game built with Vite
 ## Features
 
 - **4 Asymmetric Factions & 39 Units (Base + Upgraded):**
-  - **Vanguard** *(Footman, Bowman/Longbowman, Halberdier/Gilded Halberdier, Bladesman/Royal Guard, Lancer/Banner Knight, Templar/Sunblade)*
-  - **Wildwood** *(Pixie, Stonekin/Ironbeard, Woodstrider/Sylvan Marksman, Thornmage/Arch-Shaman, Silverhorn, Firebird)*
-  - **Cinderhold** *(Wildrider, Stonewing, Skyclaw, Hornblade/Hornlord, Manyfang, Emerald Drake/Crimson Wyrm/Obsidian Wyrm)*
-  - **Duskveil** *(Bonewalker, Shambler/Blighthusk, Tombguard/Pharaoh Guard, Nightstalker/Crimson Baron, Deathcaster/Dread Necromage, Skeletal Wyrm)*
-- **Structured Zone-Based Random Map Generator:** Fair starting zones on native biomes, guaranteed Sawmill & Ore Pit, natural mountain/lake chokepoints, winding roads, contested rare mines, guarded Wyrm Vaults, reproducible Seeds, and BFS reachability verification.
+  - **Vanguard** *(Squire, Archer/Ranger, Pikeman/Veteran Pikeman, Swordsman/Master Swordsman, Cavalier/Champion, Paladin/Crusader)*
+  - **Wildwood** *(Sprite, Dwarf/Battle Dwarf, Elf/Grand Elf, Druid/Greater Druid, Unicorn, Phoenix)*
+  - **Cinderhold** *(Centaur, Gargoyle, Griffin, Minotaur/Minotaur King, Hydra, Green Dragon/Red Dragon/Black Dragon)*
+  - **Duskveil** *(Skeleton, Zombie/Braineater, Mummy/Royal Mummy, Vampire/Vampire Lord, Lich/Archlich, Bone Dragon)*
+- **Structured Zone-Based Random Map Generator:** Fair starting zones on native biomes, guaranteed Sawmill & Ore Pit, natural mountain/lake chokepoints, winding roads, contested rare mines, guarded Dragon Vaults, reproducible Seeds, and BFS reachability verification.
 - **Tactical 11×9 Hex Combat & Castle Sieges:**
   - Rich passive unit traits (*Flying, Double Shot, Double Strike, No Retaliation, Unlimited Retaliation, Jousting, Blind, Breath Attack, All-Around Attack, Life Drain, Death Cloud, Dread Aura, Spell Immunity*).
   - Full Castle Sieges with destructible walls, Drawbridge Gate, defensive Moat, Arrow Towers, and Catapult.

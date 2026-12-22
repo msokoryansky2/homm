@@ -72,7 +72,7 @@ const FORT_OPTIONS: Array<{ id: MeleeFortLevel; label: string; desc: string }> =
 const PRESET_OPTIONS: Array<{ id: MeleePowerPreset; label: string; desc: string }> = [
   { id: 'skirmish', label: 'Skirmish', desc: 'Early-game armies (~5k power, Lv. 3 heroes)' },
   { id: 'midgame', label: 'Mid-Game', desc: 'Balanced mid-game clash (~15k power, Lv. 7 heroes)' },
-  { id: 'epic', label: 'Epic Clash', desc: 'Endgame armies with Wyrms & Firebirds (~38k power, Lv. 13 heroes)' },
+  { id: 'epic', label: 'Epic Clash', desc: 'Endgame armies with Dragons & Phoenixes (~38k power, Lv. 13 heroes)' },
 ];
 
 const DIFFICULTY_OPTIONS: Array<{ id: DifficultyOption; label: string; desc: string }> = [

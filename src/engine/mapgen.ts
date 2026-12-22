@@ -30,12 +30,12 @@ const PLAYER_COLORS: Array<{ color: PlayerColor; hex: string }> = [
 ];
 
 export const WEEK_FLAVORS = [
-  'Week of the Skyclaw — All realms stir with ambition.',
-  'Week of the Firebird — Fortunes favor the bold!',
-  'Week of the Lancer — Roads rumble with marching hooves.',
-  'Week of the Wyrm — Ancient magic surges across the realm.',
-  'Week of the Templar — Banners rise over the sunlit hills.',
-  'Week of the Silverhorn — Mystical energy blesses the glades.',
+  'Week of the Griffin — All realms stir with ambition.',
+  'Week of the Phoenix — Fortunes favor the bold!',
+  'Week of the Cavalier — Roads rumble with marching hooves.',
+  'Week of the Dragon — Ancient magic surges across the realm.',
+  'Week of the Paladin — Banners rise over the sunlit hills.',
+  'Week of the Unicorn — Mystical energy blesses the glades.',
 ];
 
 function getMapDimensions(size: MapSizeOption): { width: number; height: number } {
@@ -1324,7 +1324,7 @@ export function generateNewGame(config: NewGameConfig): GameState {
     }
   });
 
-  // 4c. Populate Randomly-Placed Treasure Zones (Legendary Relics, Gold Mines & Wyrm Vaults!)
+  // 4c. Populate Randomly-Placed Treasure Zones (Legendary Relics, Gold Mines & Dragon Vaults!)
   const relicPool = rng.shuffle([...RELIC_ARTIFACTS]);
   const relicCount = scaleCount(isSmall ? 2 : isMedium ? 3 : isLarge ? 4 : 5, 1);
   for (let r = 0; r < relicCount; r++) {
@@ -1343,7 +1343,7 @@ export function generateNewGame(config: NewGameConfig): GameState {
     }
   }
 
-  // Wyrm Vault(s) inside the Treasure Zone(s) + Ancient Crypts scattered across the world!
+  // Dragon Vault(s) inside the Treasure Zone(s) + Ancient Crypts scattered across the world!
   const vaultCount = scaleCount(isSmall ? 1 : isMedium ? 3 : isLarge ? 5 : 8, 1);
   const vaultRelics = rng.shuffle([...RELIC_ARTIFACTS, ...MAJOR_ARTIFACTS]);
   const utopiaCount = isHuge ? 2 : 1;
@@ -1361,7 +1361,7 @@ export function generateNewGame(config: NewGameConfig): GameState {
         type: 'vault',
         x: vp.x,
         y: vp.y,
-        name: 'Wyrm Vault',
+        name: 'Dragon Vault',
         vaultKind: 'dragon_utopia',
         vaultGold: 10000,
         vaultArtifactId: vaultRelics[v] ?? 'gilded_chalice',

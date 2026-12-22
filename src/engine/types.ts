@@ -334,7 +334,7 @@ export interface MapObject {
   dwellingTier?: 1 | 2 | 3 | 4 | 5 | 6;
   dwellingUnitId?: string;
   availableCount?: number;
-  // Guarded Vault / Wyrm Vault
+  // Guarded Vault / Dragon Vault
   vaultKind?: 'crypt' | 'dragon_utopia';
   vaultArmy?: UnitStack[];
   vaultGold?: number;

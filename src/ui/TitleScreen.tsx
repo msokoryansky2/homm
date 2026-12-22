@@ -372,7 +372,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                         ? '72×72 classic skirmish map (up to 3 AI opponents)'
                         : sz === 'large'
                           ? '108×108 grand realm (up to 3 AI opponents)'
-                          : '144×144 epic continent with frontier towns, extra mines & dual Wyrm Vaults (up to 3 AI opponents)'
+                          : '144×144 epic continent with frontier towns, extra mines & dual Dragon Vaults (up to 3 AI opponents)'
                   }
                 >
                   <button
