@@ -1,0 +1,704 @@
+:root {
+  --bg-deep: #120c08;
+  --panel-wood: #2a1c12;
+  --panel-wood-2: #392618;
+  --panel-stone: #242126;
+  --parchment: #f4e6c8;
+  --parchment-dark: #dfd0ad;
+  --ink: #24180f;
+  --gold: #eab308;
+  --gold-bright: #fef08a;
+  --gold-dim: #8c651d;
+  --text-light: #f8edd6;
+  --text-muted: #cbb793;
+  --danger: #dc2626;
+  --success: #16a34a;
+  --mana: #38bdf8;
+  /* Subtle inline carved-stone / wood grain texture */
+  --grain-tex: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='64' height='64' filter='url(%23n)' opacity='0.09'/%3E%3C/svg%3E");
+}
+
+* {
+  box-sizing: border-box;
+  user-select: none;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg-deep);
+  color: var(--text-light);
+  font-family: 'Crimson Pro', Georgia, serif;
+}
+
+.font-display {
+  font-family: 'Cinzel Decorative', 'Cinzel', Georgia, serif;
+}
+
+.font-heading {
+  font-family: 'Cinzel', Georgia, serif;
+}
+
+/* ================= ORNATE CARVED PANELS ================= */
+.hmm-panel {
+  position: relative;
+  background-color: #24170f;
+  background-image:
+    var(--grain-tex),
+    radial-gradient(circle at 50% 0%, rgba(255, 214, 120, 0.1) 0%, transparent 65%),
+    linear-gradient(180deg, #332216 0%, #22160e 55%, #19100a 100%);
+  border: 2px solid #8a6421;
+  border-top-color: #cfa042;
+  border-left-color: #b88a32;
+  border-right-color: #6b4b14;
+  border-bottom-color: #4d350d;
+  box-shadow:
+    inset 0 0 0 1px rgba(15, 9, 5, 0.85),
+    inset 0 2px 0 rgba(255, 228, 148, 0.25),
+    inset 0 -3px 8px rgba(0, 0, 0, 0.7),
+    0 6px 18px rgba(0, 0, 0, 0.65);
+  border-radius: 6px;
+}
+
+.hmm-parchment {
+  position: relative;
+  background-color: #ead7ae;
+  background-image:
+    var(--grain-tex),
+    radial-gradient(circle at 25% 15%, #fcf3dc 0%, #ecd9b1 62%, #d2b682 100%);
+  color: var(--ink);
+  border: 4px ridge #b5842c;
+  box-shadow:
+    inset 0 0 32px rgba(105, 68, 22, 0.32),
+    inset 0 0 0 2px rgba(132, 88, 24, 0.45),
+    0 16px 46px rgba(0, 0, 0, 0.82);
+  border-radius: 10px;
+}
+
+/* ================= CHISELED 3D BUTTONS ================= */
+.hmm-btn {
+  position: relative;
+  font-family: 'MedievalSharp', 'Cinzel', Georgia, serif;
+  font-weight: 400;
+  font-size: 17px;
+  letter-spacing: 0.04em;
+  padding: 10px 18px;
+  border-radius: 5px;
+  border: 2px solid #9e7426;
+  border-top-color: #e6be60;
+  border-left-color: #cc9d40;
+  border-right-color: #6b4b15;
+  border-bottom-color: #4c330c;
+  background-color: #3d2818;
+  background-image:
+    var(--grain-tex),
+    linear-gradient(180deg, #5d4029 0%, #3d2819 46%, #291a10 54%, #382416 100%);
+  color: #fdf0cf;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+  cursor: pointer;
+  transition: transform 0.07s ease, filter 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 236, 175, 0.48),
+    inset 0 -2px 3px rgba(0, 0, 0, 0.65),
+    inset 0 0 0 1px rgba(18, 11, 5, 0.55),
+    0 3px 0 #1a1008,
+    0 5px 10px rgba(0, 0, 0, 0.55);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.hmm-btn:hover:not(:disabled) {
+  filter: brightness(1.16) saturate(1.1);
+  border-top-color: #fef08a;
+  border-left-color: #facc15;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 246, 200, 0.7),
+    inset 0 -2px 3px rgba(0, 0, 0, 0.55),
+    0 3px 0 #1a1008,
+    0 0 12px rgba(250, 204, 21, 0.35),
+    0 6px 12px rgba(0, 0, 0, 0.6);
+}
+
+.hmm-btn:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow:
+    inset 0 2px 5px rgba(0, 0, 0, 0.75),
+    inset 0 -1px 0 rgba(255, 224, 130, 0.2),
+    0 1px 0 #1a1008;
+}
+
+.hmm-btn:disabled {
+  opacity: 0.42;
+  filter: grayscale(0.4);
+  cursor: not-allowed;
+}
+
+/* Hammered Royal Gold Medallion Button */
+.hmm-btn-gold {
+  border-top-color: #fff6b8;
+  border-left-color: #facc15;
+  border-right-color: #8a5a10;
+  border-bottom-color: #5e3b08;
+  background-image:
+    var(--grain-tex),
+    linear-gradient(180deg, #f8d465 0%, #d49622 46%, #a66c12 54%, #c78b1c 100%);
+  color: #1f1205;
+  text-shadow: 0 1px 0 rgba(255, 248, 210, 0.65);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 252, 220, 0.8),
+    inset 0 -2px 3px rgba(92, 54, 6, 0.65),
+    0 3px 0 #382205,
+    0 5px 14px rgba(234, 179, 8, 0.25);
+}
+
+/* Emerald Enamel Action Button */
+.hmm-btn-green {
+  border-top-color: #a7f3d0;
+  border-left-color: #34d399;
+  border-right-color: #0f5c35;
+  border-bottom-color: #083b21;
+  background-image:
+    var(--grain-tex),
+    linear-gradient(180deg, #2ca35c 0%, #1b733e 46%, #11522b 54%, #1a6b3a 100%);
+  color: #ecfdf5;
+}
+
+/* Crimson Wax-Seal / Combat Button */
+.hmm-btn-danger {
+  border-top-color: #fecaca;
+  border-left-color: #f87171;
+  border-right-color: #7f1d1d;
+  border-bottom-color: #450a0a;
+  background-image:
+    var(--grain-tex),
+    linear-gradient(180deg, #c93232 0%, #941c1c 46%, #6b1111 54%, #871919 100%);
+  color: #fef2f2;
+}
+
+.hmm-btn-sm {
+  padding: 7px 14px;
+  font-size: 15px;
+}
+
+/* Modal Backdrop */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(8, 5, 3, 0.78);
+  backdrop-filter: blur(3px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 60;
+  padding: 16px;
+}
+
+/* Main App Grid */
+.game-layout {
+  display: grid;
+  grid-template-rows: 56px 1fr;
+  grid-template-columns: 1fr 324px;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  background: #120d09;
+}
+
+.resource-topbar {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 16px;
+  background-color: #261a11;
+  background-image:
+    var(--grain-tex),
+    linear-gradient(180deg, #3f2b1c 0%, #261910 60%, #19100a 100%);
+  border-bottom: 3px ridge #b58932;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.65);
+  z-index: 20;
+  gap: 12px;
+}
+
+.resource-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  background: rgba(16, 10, 6, 0.65);
+  border: 1px solid rgba(181, 137, 50, 0.55);
+  border-radius: 5px;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.resource-delta {
+  font-size: 13px;
+  color: #86efac;
+  opacity: 0.95;
+}
+
+.map-viewport {
+  position: relative;
+  overflow: hidden;
+  background: #0d0a07;
+}
+
+.sidebar-hud {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 12px;
+  background-color: #21160e;
+  background-image:
+    var(--grain-tex),
+    linear-gradient(180deg, #322216 0%, #1a110b 100%);
+  border-left: 3px ridge #b58932;
+  box-shadow: inset 3px 0 12px rgba(0, 0, 0, 0.5);
+  overflow: hidden;
+  min-height: 0;
+  z-index: 15;
+}
+
+.sidebar-divider {
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(196, 152, 62, 0.55), transparent);
+  flex-shrink: 0;
+}
+
+.sidebar-hud::-webkit-scrollbar,
+.custom-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+
+.sidebar-hud::-webkit-scrollbar-thumb,
+.custom-scroll::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, #b58932, #6b4e18);
+  border-radius: 3px;
+}
+
+.army-strip {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.army-slot {
+  position: relative;
+  aspect-ratio: 1 / 1.1;
+  background: radial-gradient(circle at 50% 45%, #2b1f15 0%, #140d09 100%);
+  border: 1.5px solid #8c6724;
+  border-top-color: #543b12;
+  border-bottom-color: #cfa144;
+  border-radius: 5px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  cursor: pointer;
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.75);
+  transition: border-color 0.12s ease, transform 0.08s ease;
+}
+
+.army-slot:hover {
+  border-color: #facc15;
+}
+
+.army-slot.selected {
+  border-color: #fde047;
+  box-shadow:
+    inset 0 0 8px rgba(250, 204, 21, 0.45),
+    0 0 10px rgba(250, 204, 21, 0.7);
+}
+
+.army-slot img {
+  width: 88%;
+  height: 88%;
+  object-fit: contain;
+}
+
+.army-count-badge {
+  position: absolute;
+  bottom: 1px;
+  right: 2px;
+  background: rgba(13, 8, 4, 0.92);
+  border: 1px solid #c2953b;
+  color: #fef3c7;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 0 4px;
+  border-radius: 3px;
+  line-height: 1.3;
+}
+
+/* Title Screen — Full-Bleed Key Art Showcase */
+.title-screen {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  background-size: cover;
+  background-position: center;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 28px 34px 28px;
+}
+
+@media (max-width: 768px), (max-height: 700px) {
+  .title-screen {
+    padding: max(16px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(26px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+    gap: 16px;
+  }
+}
+
+.title-vignette {
+  position: fixed;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    rgba(12, 8, 4, 0.45) 0%,
+    rgba(12, 8, 4, 0.05) 36%,
+    rgba(12, 8, 4, 0.25) 64%,
+    rgba(10, 6, 3, 0.84) 100%
+  );
+  pointer-events: none;
+}
+
+.title-logo {
+  position: relative;
+  z-index: 2;
+  text-align: center;
+}
+
+.title-logo h1 {
+  margin: 0;
+  font-size: clamp(24px, 4.4vw, 72px);
+  line-height: 1.08;
+  white-space: nowrap;
+  background: linear-gradient(180deg, #fff9cf 0%, #f5c342 46%, #ad6c10 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 7px 18px rgba(0, 0, 0, 0.98));
+  letter-spacing: 0.05em;
+}
+
+.title-logo p {
+  margin: 6px 0 0;
+  font-size: clamp(24px, 3vw, 40px);
+  font-weight: 700;
+  color: #fdf0d1;
+  text-shadow: 0 3px 14px rgba(0, 0, 0, 0.98), 0 0 24px rgba(0, 0, 0, 0.75);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+/* Hover Tooltip Banner on Adventure Map */
+.map-tooltip-bar {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: linear-gradient(180deg, #332216 0%, #1a110a 100%);
+  border: 2px solid #c99b3d;
+  color: #fef3c7;
+  padding: 7px 20px;
+  border-radius: 22px;
+  font-family: 'Cinzel', Georgia, serif;
+  font-size: 16px;
+  font-weight: 700;
+  pointer-events: none;
+  white-space: nowrap;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 234, 165, 0.35),
+    0 6px 18px rgba(0, 0, 0, 0.78);
+  z-index: 12;
+}
+
+/* Town Screen */
+.town-overlay {
+  position: fixed;
+  inset: 0;
+  background: #0d0906;
+  z-index: 45;
+  display: grid;
+  grid-template-rows: 56px 1fr 252px;
+  overflow: hidden;
+}
+
+.town-panorama {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #0c0907;
+}
+
+.town-scene-stage {
+  position: absolute;
+  width: 1280px;
+  height: 720px;
+  left: 50%;
+  top: 50%;
+  transform-origin: center center;
+}
+
+.town-scene-stage img.backdrop {
+  width: 1280px;
+  height: 720px;
+  object-fit: cover;
+  display: block;
+  user-select: none;
+  pointer-events: none;
+}
+
+.town-building-sprite {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  background: transparent;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  transition: filter 0.16s ease, transform 0.16s ease;
+}
+
+.town-building-sprite img {
+  display: block;
+  width: 100%;
+  height: auto;
+  filter: drop-shadow(0 6px 8px rgba(0, 0, 0, 0.52));
+  transition: filter 0.16s ease;
+  user-select: none;
+}
+
+.town-building-sprite:hover img {
+  filter:
+    drop-shadow(0 0 10px rgba(253, 224, 71, 0.85))
+    drop-shadow(0 6px 10px rgba(0, 0, 0, 0.65));
+}
+
+.town-building-sprite.just-built {
+  animation: townBuildReveal 0.95s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes townBuildReveal {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -88%) scale(0.9);
+    filter: brightness(2.2) drop-shadow(0 0 24px rgba(253, 224, 71, 0.95));
+  }
+  45% {
+    opacity: 1;
+    transform: translate(-50%, -102%) scale(1.03);
+    filter: brightness(1.45) drop-shadow(0 0 18px rgba(253, 224, 71, 0.8));
+  }
+  100% {
+    opacity: 1;
+    transform: translate(-50%, -100%) scale(1);
+    filter: brightness(1);
+  }
+}
+
+.town-hotspot {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  padding: 5px 11px;
+  border-radius: 16px;
+  font-family: 'MedievalSharp', 'Cinzel', Georgia, serif;
+  font-size: 12px;
+  font-weight: 400;
+  cursor: pointer;
+  border: 2px solid #e6be60;
+  background: linear-gradient(180deg, rgba(58, 38, 22, 0.92) 0%, rgba(25, 16, 9, 0.92) 100%);
+  color: #fef3c7;
+  transition: transform 0.12s ease, filter 0.12s ease;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 236, 175, 0.4),
+    0 3px 10px rgba(0, 0, 0, 0.8);
+  white-space: nowrap;
+}
+
+.town-hotspot:hover {
+  transform: translate(-50%, -50%) scale(1.08);
+  filter: brightness(1.22);
+}
+
+.town-hotspot.unbuilt {
+  border-style: dashed;
+  border-color: rgba(226, 210, 178, 0.65);
+  background: rgba(18, 13, 10, 0.72);
+  color: #d6cbb5;
+}
+
+/* Combat Overlay */
+.combat-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: #0c0907;
+  display: grid;
+  grid-template-rows: 62px 1fr 142px;
+  overflow: hidden;
+}
+
+.combat-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 18px;
+  background-image:
+    var(--grain-tex),
+    linear-gradient(180deg, #3b281a 0%, #1d130c 100%);
+  border-bottom: 3px ridge #b58932;
+}
+
+.combat-footer {
+  display: grid;
+  grid-template-columns: 340px 1fr;
+  gap: 16px;
+  padding: 10px 16px;
+  background-image:
+    var(--grain-tex),
+    linear-gradient(180deg, #2e2015 0%, #170f0a 100%);
+  border-top: 3px ridge #b58932;
+  align-items: center;
+}
+
+.initiative-ribbon {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  overflow-x: auto;
+  padding: 4px 2px;
+}
+
+.init-card {
+  position: relative;
+  width: 60px;
+  height: 70px;
+  flex-shrink: 0;
+  border-radius: 5px;
+  border: 2px solid #8c6724;
+  background: radial-gradient(circle at 50% 45%, #2b1f15 0%, #140d09 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55);
+}
+
+.init-card.active {
+  border-color: #fde047;
+  box-shadow: 0 0 12px rgba(253, 224, 71, 0.8);
+  transform: translateY(-2px);
+}
+
+.init-card.attacker {
+  border-bottom: 4px solid #3b82f6;
+}
+
+.init-card.defender {
+  border-bottom: 4px solid #ef4444;
+}
+
+/* AI Turn Banner */
+.ai-banner {
+  position: fixed;
+  top: 64px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 40;
+  padding: 10px 26px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-family: 'Cinzel', Georgia, serif;
+  font-weight: 700;
+  font-size: 16px;
+  animation: pulseGold 1.4s infinite ease-in-out;
+}
+
+@keyframes pulseGold {
+  0%,
+  100% {
+    box-shadow: 0 0 16px rgba(234, 179, 8, 0.45);
+  }
+  50% {
+    box-shadow: 0 0 28px rgba(250, 204, 21, 0.85);
+  }
+}
+
+/* Medieval Wrought-Bronze Checkbox */
+.hmm-checkbox-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 4px 2px;
+  cursor: pointer;
+  user-select: none;
+  font-family: 'MedievalSharp', 'Cinzel', Georgia, serif;
+  font-size: 16px;
+  letter-spacing: 0.03em;
+  color: #e4d2ad;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+  transition: color 0.14s ease;
+}
+
+.hmm-checkbox-row:hover {
+  color: #fde68a;
+}
+
+.hmm-checkbox-row input {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.hmm-checkbox-box {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  border-radius: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(180deg, #1b120b 0%, #2a1d12 100%);
+  border: 2px solid #9c7530;
+  box-shadow:
+    inset 0 2px 5px rgba(0, 0, 0, 0.85),
+    0 1px 0 rgba(255, 224, 150, 0.25);
+  color: transparent;
+  font-family: 'Cinzel', Georgia, serif;
+  font-size: 15px;
+  font-weight: 900;
+  line-height: 1;
+  transition: all 0.14s ease;
+}
+
+.hmm-checkbox-row:hover .hmm-checkbox-box {
+  border-color: #d9a742;
+}
+
+.hmm-checkbox-row input:checked + .hmm-checkbox-box {
+  background: linear-gradient(180deg, #e7b847 0%, #b77e1d 60%, #7d4e0d 100%);
+  border-color: #fde68a;
+  color: #1f1206;
+  text-shadow: 0 1px 0 rgba(255, 245, 200, 0.55);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 246, 204, 0.7),
+    0 0 10px rgba(234, 179, 8, 0.45);
+}

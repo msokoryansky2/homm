@@ -1,0 +1,1584 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { ARTIFACTS } from '../engine/data/artifacts';
+import { FACTIONS } from '../engine/data/factions';
+import { UNITS } from '../engine/data/units';
+import { estimateArmyStrength, formatStackGroupPhrase } from '../engine/helpers';
+import { PathStep } from '../engine/pathfinding';
+import { GameState, Hero, MapObject, TerrainType } from '../engine/types';
+import { getCachedImage, subscribeImageLoads } from './imageCache';
+import { getMapAtlas } from './mapTextures';
+import { DelayedTooltip } from './DelayedTooltip';
+
+interface AdventureCanvasProps {
+  state: GameState;
+  plannedPath: PathStep[];
+  cameraTarget: { x: number; y: number; nonce: number } | null;
+  onTileClick: (x: number, y: number) => void;
+  onTileDoubleClick: (x: number, y: number) => void;
+  onCameraChange?: (view: { cx: number; cy: number; tilesW: number; tilesH: number }) => void;
+}
+
+function objectSpritePath(obj: MapObject): string | null {
+  if (obj.type === 'mine') {
+    if (obj.mineResource === 'wood') return './assets/objects/mine_wood.png';
+    if (obj.mineResource === 'ore') return './assets/objects/mine_ore.png';
+    if (obj.mineResource === 'gold') return './assets/objects/mine_gold.png';
+    return './assets/objects/mine_rare.png';
+  }
+  if (obj.type === 'treasure_chest') return './assets/objects/chest.png';
+  if (obj.type === 'windmill') return './assets/objects/windmill.png';
+  if (obj.type === 'magic_well') return './assets/objects/magic_well.png';
+  if (obj.type === 'stat_shrine' || obj.type === 'fountain_luck' || obj.type === 'obelisk') {
+    return './assets/objects/shrine.png';
+  }
+  if (obj.type === 'resource_pile' && obj.resourceType) {
+    return `./assets/resources/${obj.resourceType}.png`;
+  }
+  if (obj.type === 'artifact') {
+    return ARTIFACTS[obj.artifactId ?? '']?.sprite ?? './assets/resources/relic_pedestal.png';
+  }
+  if (obj.type === 'watchtower') return './assets/objects/watchtower.png';
+  if (obj.type === 'external_dwelling' && obj.dwellingFaction && obj.dwellingTier) {
+    return `./assets/towns/${obj.dwellingFaction}/dwelling_${obj.dwellingTier}.png`;
+  }
+  if (obj.type === 'vault') {
+    return obj.vaultKind === 'dragon_utopia'
+      ? './assets/objects/dragon_utopia.png'
+      : './assets/objects/ancient_crypt.png';
+  }
+  if (obj.type === 'campfire') return './assets/objects/campfire.png';
+  if (obj.type === 'monster' && obj.monsterStack) return UNITS[obj.monsterStack.unitId]?.sprite ?? null;
+  return null;
+}
+
+function tileHash(x: number, y: number): number {
+  return ((x * 73856093) ^ (y * 19349663)) >>> 0;
+}
+
+export const AdventureCanvas: React.FC<AdventureCanvasProps> = ({
+  state,
+  plannedPath,
+  cameraTarget,
+  onTileClick,
+  onTileDoubleClick,
+  onCameraChange,
+}) => {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const featherCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [tileSize, setTileSize] = useState(58);
+  const [hoverInfo, setHoverInfo] = useState<string>('');
+  const [renderTick, setRenderTick] = useState(0);
+  const [animPhase, setAnimPhase] = useState(0);
+
+  const camRef = useRef({ x: 8, y: state.height - 8 });
+  const lastCamReportedRef = useRef({ cx: -1, cy: -1, tilesW: -1, tilesH: -1 });
+  // Smooth sub-tile horseback riding interpolation per hero!
+  const heroAnimRef = useRef<
+    Map<string, { fromX: number; fromY: number; toX: number; toY: number; startTime: number }>
+  >(new Map());
+  const heroPrevPosRef = useRef<Map<string, { x: number; y: number }>>(new Map());
+  const rafActiveRef = useRef(false);
+  const dragRef = useRef<{
+    dragging: boolean;
+    moved: boolean;
+    startX: number;
+    startY: number;
+    camStartX: number;
+    camStartY: number;
+  }>({
+    dragging: false,
+    moved: false,
+    startX: 0,
+    startY: 0,
+    camStartX: 0,
+    camStartY: 0,
+  });
+
+  useEffect(() => {
+    return subscribeImageLoads(() => setRenderTick((t) => t + 1));
+  }, []);
+
+  // Gentle ambient animation loop (~8 fps) for shimmering water, waving flags, glowing artifacts!
+  useEffect(() => {
+    const id = window.setInterval(() => setAnimPhase((p) => (p + 1) % 60), 140);
+    return () => window.clearInterval(id);
+  }, []);
+
+  // Detect hero tile changes and kick off smooth 140ms sub-tile horseback slide!
+  useEffect(() => {
+    const now = performance.now();
+    let startedAnim = false;
+    for (const h of state.heroes) {
+      const prev = heroPrevPosRef.current.get(h.id);
+      if (prev && (prev.x !== h.x || prev.y !== h.y)) {
+        const dist = Math.hypot(h.x - prev.x, h.y - prev.y);
+        if (dist <= 2.2) {
+          heroAnimRef.current.set(h.id, {
+            fromX: prev.x,
+            fromY: prev.y,
+            toX: h.x,
+            toY: h.y,
+            startTime: now,
+          });
+          startedAnim = true;
+        }
+      }
+      heroPrevPosRef.current.set(h.id, { x: h.x, y: h.y });
+    }
+    if (startedAnim && !rafActiveRef.current) {
+      rafActiveRef.current = true;
+      const stepFrame = () => {
+        const tNow = performance.now();
+        let anyActive = false;
+        for (const [id, anim] of heroAnimRef.current.entries()) {
+          if (tNow - anim.startTime < 145) anyActive = true;
+          else heroAnimRef.current.delete(id);
+        }
+        setRenderTick((t) => t + 1);
+        if (anyActive) {
+          window.requestAnimationFrame(stepFrame);
+        } else {
+          rafActiveRef.current = false;
+        }
+      };
+      window.requestAnimationFrame(stepFrame);
+    }
+  }, [state.heroes]);
+
+  useEffect(() => {
+    if (cameraTarget) {
+      camRef.current = { x: cameraTarget.x, y: cameraTarget.y };
+      setRenderTick((t) => t + 1);
+    }
+  }, [cameraTarget]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      const step = 2;
+      if (e.key === 'ArrowLeft' || e.key === 'a') camRef.current.x = Math.max(0, camRef.current.x - step);
+      else if (e.key === 'ArrowRight' || e.key === 'd') camRef.current.x = Math.min(state.width - 1, camRef.current.x + step);
+      else if (e.key === 'ArrowUp' || e.key === 'w') camRef.current.y = Math.max(0, camRef.current.y - step);
+      else if (e.key === 'ArrowDown' || e.key === 's') camRef.current.y = Math.min(state.height - 1, camRef.current.y + step);
+      else if (e.key === '=' || e.key === '+') {
+        setTileSize((prev) => Math.min(84, prev + 6));
+        return;
+      } else if (e.key === '-' || e.key === '_') {
+        setTileSize((prev) => Math.max(32, prev - 6));
+        return;
+      } else if (e.key === '0') {
+        setTileSize(58);
+        return;
+      } else return;
+      setRenderTick((t) => t + 1);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [state.width, state.height]);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setRenderTick((t) => t + 1));
+    ro.observe(el);
+
+    // Block accidental trackpad pinch-zoom gestures on the map viewport
+    const blockPinchWheel = (e: WheelEvent) => {
+      if (e.ctrlKey) e.preventDefault();
+    };
+    const blockGesture = (e: Event) => e.preventDefault();
+    el.addEventListener('wheel', blockPinchWheel, { passive: false });
+    el.addEventListener('gesturestart', blockGesture, { passive: false });
+    el.addEventListener('gesturechange', blockGesture, { passive: false });
+
+    return () => {
+      ro.disconnect();
+      el.removeEventListener('wheel', blockPinchWheel);
+      el.removeEventListener('gesturestart', blockGesture);
+      el.removeEventListener('gesturechange', blockGesture);
+    };
+  }, []);
+
+  // Main Painterly Adventure Map Renderer
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const container = containerRef.current;
+    if (!canvas || !container) return;
+
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = container.clientWidth;
+    const h = container.clientHeight;
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+    }
+
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const atlas = getMapAtlas();
+
+    const tilesW = w / tileSize;
+    const tilesH = h / tileSize;
+    camRef.current.x = Math.max(0, Math.min(state.width - 1, camRef.current.x));
+    camRef.current.y = Math.max(0, Math.min(state.height - 1, camRef.current.y));
+
+    const offsetX = w / 2 - (camRef.current.x + 0.5) * tileSize;
+    const offsetY = h / 2 - (camRef.current.y + 0.5) * tileSize;
+
+    const last = lastCamReportedRef.current;
+    if (
+      Math.abs(last.cx - camRef.current.x) > 0.01 ||
+      Math.abs(last.cy - camRef.current.y) > 0.01 ||
+      Math.abs(last.tilesW - tilesW) > 0.01 ||
+      Math.abs(last.tilesH - tilesH) > 0.01
+    ) {
+      lastCamReportedRef.current = { cx: camRef.current.x, cy: camRef.current.y, tilesW, tilesH };
+      onCameraChange?.({ cx: camRef.current.x, cy: camRef.current.y, tilesW, tilesH });
+    }
+
+    // Rich antique-dark parchment background behind map shroud
+    ctx.fillStyle = '#0d0a07';
+    ctx.fillRect(0, 0, w, h);
+
+    const human = state.players.find((p) => !p.isAI) ?? state.players[0];
+
+    const startCol = Math.max(0, Math.floor(-offsetX / tileSize) - 2);
+    const endCol = Math.min(state.width - 1, Math.ceil((w - offsetX) / tileSize) + 2);
+    const startRow = Math.max(0, Math.floor(-offsetY / tileSize) - 2);
+    const endRow = Math.min(state.height - 1, Math.ceil((h - offsetY) / tileSize) + 2);
+
+    const tileAt = (x: number, y: number) => {
+      if (x < 0 || y < 0 || x >= state.width || y >= state.height) return null;
+      return state.tiles[y * state.width + x];
+    };
+
+    const isExplored = (x: number, y: number) => {
+      if (x < 0 || y < 0 || x >= state.width || y >= state.height) return false;
+      return Boolean(human.explored[y * state.width + x]);
+    };
+
+    // Helper: pick underlying land biome for road and mountain tiles so roads and mountain ranges
+    // sit directly on surrounding grass/forest/volcanic/cursed earth with ZERO dark square ground!
+    const getBaseGroundForTile = (x: number, y: number): TerrainType => {
+      for (let r = 1; r <= 3; r++) {
+        for (let dy = -r; dy <= r; dy++) {
+          for (let dx = -r; dx <= r; dx++) {
+            if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+            const nt = tileAt(x + dx, y + dy);
+            if (nt && nt.terrain !== 'road' && nt.terrain !== 'water' && nt.terrain !== 'mountain') {
+              return nt.terrain;
+            }
+          }
+        }
+      }
+      return 'grass';
+    };
+
+    const getGroundBiome = (x: number, y: number): TerrainType => {
+      const t = tileAt(x, y);
+      if (!t) return 'grass';
+      if (t.terrain === 'water') return 'water';
+      if (t.terrain === 'road' || t.terrain === 'mountain') return getBaseGroundForTile(x, y);
+      return t.terrain;
+    };
+
+    // ================= PASS 1: CONTINUOUS NANO BANANA GOUACHE TERRAIN =================
+    const TERRAIN_SPAN = 6; // 512x512 seamless Nano Banana painting spans 6x6 map tiles!
+    const getTerrainImg = (t: TerrainType) => getCachedImage(`./assets/terrain/${t}.jpg`);
+
+    const drawContinuousTerrainOn = (
+      targetCtx: CanvasRenderingContext2D,
+      t: TerrainType,
+      x: number,
+      y: number,
+      dx: number,
+      dy: number,
+      dw: number,
+      dh: number
+    ) => {
+      const img = getTerrainImg(t);
+      if (img) {
+        const cellSrc = img.width / TERRAIN_SPAN;
+        const sx = (((x % TERRAIN_SPAN) + TERRAIN_SPAN) % TERRAIN_SPAN) * cellSrc;
+        const sy = (((y % TERRAIN_SPAN) + TERRAIN_SPAN) % TERRAIN_SPAN) * cellSrc;
+        targetCtx.drawImage(img, sx, sy, cellSrc, cellSrc, dx, dy, dw, dh);
+      } else {
+        const v = tileHash(x, y) % 8;
+        targetCtx.drawImage(atlas.terrain[t][v], dx, dy, dw, dh);
+      }
+    };
+
+    // Reusable offscreen scratch buffer for silky feathered biome & beach compositing
+    const bufSz = Math.max(32, Math.ceil(tileSize));
+    if (!featherCanvasRef.current) {
+      featherCanvasRef.current = document.createElement('canvas');
+    }
+    const featherCanvas = featherCanvasRef.current;
+    if (featherCanvas.width !== bufSz || featherCanvas.height !== bufSz) {
+      featherCanvas.width = bufSz;
+      featherCanvas.height = bufSz;
+    }
+    const fctx = featherCanvas.getContext('2d');
+
+    // Pass 1a: Base continuous Nano Banana biome ground
+    for (let y = startRow; y <= endRow; y++) {
+      for (let x = startCol; x <= endCol; x++) {
+        if (!isExplored(x, y)) continue;
+        const px = offsetX + x * tileSize;
+        const py = offsetY + y * tileSize;
+        const groundBiome = getGroundBiome(x, y);
+        drawContinuousTerrainOn(ctx, groundBiome, x, y, px, py, tileSize + 0.9, tileSize + 0.9);
+      }
+    }
+
+    // Pass 1b: Soft feathered gouache transitions between neighboring land biomes (zero square borders!)
+    const BIOME_PRIORITY: Partial<Record<TerrainType, number>> = {
+      dirt: 1,
+      grass: 2,
+      forest: 3,
+      cursed: 4,
+      volcanic: 5,
+    };
+
+    if (fctx) {
+      const s = bufSz;
+      // Identical depth & falloff curve on edges and diagonal corners guarantees C1 continuity with zero jutting pixels!
+      const blendDepth = s * 0.48;
+      const cornerRad = blendDepth;
+      const drawTileSz = tileSize + 0.5;
+
+      for (let y = startRow; y <= endRow; y++) {
+        for (let x = startCol; x <= endCol; x++) {
+          if (!isExplored(x, y)) continue;
+          const myBiome = getGroundBiome(x, y);
+          if (myBiome === 'water') continue;
+          const myPrio = BIOME_PRIORITY[myBiome] ?? 0;
+
+          // Find higher-priority land biomes touching this tile across 8 neighbors
+          const nB = getGroundBiome(x, y - 1);
+          const sB = getGroundBiome(x, y + 1);
+          const wB = getGroundBiome(x - 1, y);
+          const eB = getGroundBiome(x + 1, y);
+          const nwB = getGroundBiome(x - 1, y - 1);
+          const neB = getGroundBiome(x + 1, y - 1);
+          const swB = getGroundBiome(x - 1, y + 1);
+          const seB = getGroundBiome(x + 1, y + 1);
+
+          const higherBiomes = new Set<TerrainType>();
+          for (const nb of [nB, sB, wB, eB, nwB, neB, swB, seB]) {
+            if (nb !== 'water' && (BIOME_PRIORITY[nb] ?? 0) > myPrio) {
+              higherBiomes.add(nb);
+            }
+          }
+          if (higherBiomes.size === 0) continue;
+
+          const px = offsetX + x * tileSize;
+          const py = offsetY + y * tileSize;
+
+          // Sort ascending by priority so highest priority feathers cleanly on top
+          const sortedHigher = Array.from(higherBiomes).sort(
+            (a, b) => (BIOME_PRIORITY[a] ?? 0) - (BIOME_PRIORITY[b] ?? 0)
+          );
+
+          for (const nb of sortedHigher) {
+            fctx.globalCompositeOperation = 'source-over';
+            fctx.clearRect(0, 0, s, s);
+
+            // Paint matching feathered alpha gradients along every touching side & corner
+            if (nB === nb) {
+              const g = fctx.createLinearGradient(0, 0, 0, blendDepth);
+              g.addColorStop(0, 'rgba(255,255,255,0.9)');
+              g.addColorStop(0.45, 'rgba(255,255,255,0.42)');
+              g.addColorStop(1, 'rgba(255,255,255,0)');
+              fctx.fillStyle = g;
+              fctx.fillRect(0, 0, s, blendDepth);
+            }
+            if (sB === nb) {
+              const g = fctx.createLinearGradient(0, s, 0, s - blendDepth);
+              g.addColorStop(0, 'rgba(255,255,255,0.9)');
+              g.addColorStop(0.45, 'rgba(255,255,255,0.42)');
+              g.addColorStop(1, 'rgba(255,255,255,0)');
+              fctx.fillStyle = g;
+              fctx.fillRect(0, s - blendDepth, s, blendDepth);
+            }
+            if (wB === nb) {
+              const g = fctx.createLinearGradient(0, 0, blendDepth, 0);
+              g.addColorStop(0, 'rgba(255,255,255,0.9)');
+              g.addColorStop(0.45, 'rgba(255,255,255,0.42)');
+              g.addColorStop(1, 'rgba(255,255,255,0)');
+              fctx.fillStyle = g;
+              fctx.fillRect(0, 0, blendDepth, s);
+            }
+            if (eB === nb) {
+              const g = fctx.createLinearGradient(s, 0, s - blendDepth, 0);
+              g.addColorStop(0, 'rgba(255,255,255,0.9)');
+              g.addColorStop(0.45, 'rgba(255,255,255,0.42)');
+              g.addColorStop(1, 'rgba(255,255,255,0)');
+              fctx.fillStyle = g;
+              fctx.fillRect(s - blendDepth, 0, blendDepth, s);
+            }
+            // Diagonal radial feathers using exact same radius & curve as cardinal edges!
+            const corners: Array<[boolean, number, number]> = [
+              [nwB === nb && nB !== nb && wB !== nb, 0, 0],
+              [neB === nb && nB !== nb && eB !== nb, s, 0],
+              [swB === nb && sB !== nb && wB !== nb, 0, s],
+              [seB === nb && sB !== nb && eB !== nb, s, s],
+            ];
+            for (const [hasCorner, cx, cy] of corners) {
+              if (!hasCorner) continue;
+              const g = fctx.createRadialGradient(cx, cy, 0, cx, cy, cornerRad);
+              g.addColorStop(0, 'rgba(255,255,255,0.9)');
+              g.addColorStop(0.45, 'rgba(255,255,255,0.42)');
+              g.addColorStop(1, 'rgba(255,255,255,0)');
+              fctx.fillStyle = g;
+              fctx.fillRect(0, 0, s, s);
+            }
+
+            // Fill feathered mask with world-aligned Nano Banana texture of neighbor biome!
+            fctx.globalCompositeOperation = 'source-in';
+            drawContinuousTerrainOn(fctx, nb, x, y, 0, 0, s, s);
+            ctx.drawImage(featherCanvas, 0, 0, s, s, px, py, drawTileSz, drawTileSz);
+          }
+        }
+      }
+
+      // Pass 1c: Art-Quality Organic Painted Beach Shorelines & Shallow Turquoise Shelf!
+      for (let y = startRow; y <= endRow; y++) {
+        for (let x = startCol; x <= endCol; x++) {
+          if (!isExplored(x, y)) continue;
+          const tile = state.tiles[y * state.width + x];
+          if (tile.terrain !== 'water') continue;
+
+          const px = offsetX + x * tileSize;
+          const py = offsetY + y * tileSize;
+          const isLand = (tx: number, ty: number) => {
+            const nt = tileAt(tx, ty);
+            return Boolean(nt && nt.terrain !== 'water');
+          };
+
+          const nL = isLand(x, y - 1);
+          const sL = isLand(x, y + 1);
+          const wL = isLand(x - 1, y);
+          const eL = isLand(x + 1, y);
+          const nwL = isLand(x - 1, y - 1);
+          const neL = isLand(x + 1, y - 1);
+          const swL = isLand(x - 1, y + 1);
+          const seL = isLand(x + 1, y + 1);
+
+          const hasShore = nL || sL || wL || eL || nwL || neL || swL || seL;
+          if (!hasShore) continue;
+
+          const h = tileHash(x, y);
+          const wobbleA = ((h % 11) - 5) * 0.012 * s;
+          const wobbleB = (((h >> 4) % 11) - 5) * 0.012 * s;
+          const shelf = s * 0.46;
+          const sand = s * 0.24;
+
+          // Layer 1: Shallow sunlit turquoise coastal shelf fading into deep ocean
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(px, py, drawTileSz, drawTileSz);
+          ctx.clip();
+
+          const drawCoastalGlow = (x0: number, y0: number, x1: number, y1: number) => {
+            const g = ctx.createLinearGradient(x0, y0, x1, y1);
+            g.addColorStop(0, 'rgba(64, 212, 224, 0.48)');
+            g.addColorStop(0.55, 'rgba(42, 178, 206, 0.22)');
+            g.addColorStop(1, 'rgba(30, 140, 180, 0)');
+            ctx.fillStyle = g;
+            ctx.fillRect(px, py, drawTileSz, drawTileSz);
+          };
+          if (nL) drawCoastalGlow(px, py, px, py + shelf);
+          if (sL) drawCoastalGlow(px, py + tileSize, px, py + tileSize - shelf);
+          if (wL) drawCoastalGlow(px, py, px + shelf, py);
+          if (eL) drawCoastalGlow(px + tileSize, py, px + tileSize - shelf, py);
+
+          const cornerGlows: Array<[boolean, number, number]> = [
+            [nwL && !nL && !wL, px, py],
+            [neL && !nL && !eL, px + tileSize, py],
+            [swL && !sL && !wL, px, py + tileSize],
+            [seL && !sL && !eL, px + tileSize, py + tileSize],
+          ];
+          for (const [on, cx, cy] of cornerGlows) {
+            if (!on) continue;
+            const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, shelf * 1.05);
+            g.addColorStop(0, 'rgba(64, 212, 224, 0.46)');
+            g.addColorStop(0.55, 'rgba(42, 178, 206, 0.18)');
+            g.addColorStop(1, 'rgba(30, 140, 180, 0)');
+            ctx.fillStyle = g;
+            ctx.fillRect(px, py, drawTileSz, drawTileSz);
+          }
+          ctx.restore();
+
+          // Layer 2: Organic Curved Painted Sandy Beach using Nano Banana texture
+          fctx.globalCompositeOperation = 'source-over';
+          fctx.clearRect(0, 0, s, s);
+
+          const paintEdgeBeach = (
+            x0: number,
+            y0: number,
+            x1: number,
+            y1: number,
+            drawPath: () => void
+          ) => {
+            const g = fctx.createLinearGradient(x0, y0, x1, y1);
+            g.addColorStop(0, 'rgba(255,255,255,1)');
+            g.addColorStop(0.68, 'rgba(255,255,255,0.92)');
+            g.addColorStop(0.88, 'rgba(255,255,255,0.45)');
+            g.addColorStop(1, 'rgba(255,255,255,0)');
+            fctx.fillStyle = g;
+            fctx.beginPath();
+            drawPath();
+            fctx.closePath();
+            fctx.fill();
+          };
+
+          if (nL) {
+            paintEdgeBeach(0, 0, 0, sand + s * 0.08, () => {
+              fctx.moveTo(0, 0);
+              fctx.lineTo(s, 0);
+              fctx.lineTo(s, sand + wobbleB);
+              fctx.quadraticCurveTo(s * 0.5, sand + s * 0.07 + wobbleA, 0, sand - wobbleB);
+            });
+          }
+          if (sL) {
+            paintEdgeBeach(0, s, 0, s - sand - s * 0.08, () => {
+              fctx.moveTo(0, s);
+              fctx.lineTo(s, s);
+              fctx.lineTo(s, s - sand + wobbleA);
+              fctx.quadraticCurveTo(s * 0.5, s - sand - s * 0.07 + wobbleB, 0, s - sand - wobbleA);
+            });
+          }
+          if (wL) {
+            paintEdgeBeach(0, 0, sand + s * 0.08, 0, () => {
+              fctx.moveTo(0, 0);
+              fctx.lineTo(0, s);
+              fctx.lineTo(sand + wobbleA, s);
+              fctx.quadraticCurveTo(sand + s * 0.07 + wobbleB, s * 0.5, sand - wobbleA, 0);
+            });
+          }
+          if (eL) {
+            paintEdgeBeach(s, 0, s - sand - s * 0.08, 0, () => {
+              fctx.moveTo(s, 0);
+              fctx.lineTo(s, s);
+              fctx.lineTo(s - sand + wobbleB, s);
+              fctx.quadraticCurveTo(s - sand - s * 0.07 + wobbleA, s * 0.5, s - sand - wobbleB, 0);
+            });
+          }
+
+          // Rounded outer coastal corners + concave bay fillets
+          const beachCorners: Array<[boolean, number, number, number]> = [
+            [nwL, 0, 0, nL && wL ? sand * 1.95 : sand * 1.25],
+            [neL, s, 0, nL && eL ? sand * 1.95 : sand * 1.25],
+            [swL, 0, s, sL && wL ? sand * 1.95 : sand * 1.25],
+            [seL, s, s, sL && eL ? sand * 1.95 : sand * 1.25],
+          ];
+          for (const [on, cx, cy, rad] of beachCorners) {
+            if (!on) continue;
+            const g = fctx.createRadialGradient(cx, cy, 0, cx, cy, rad);
+            g.addColorStop(0, 'rgba(255,255,255,1)');
+            g.addColorStop(0.68, 'rgba(255,255,255,0.9)');
+            g.addColorStop(0.9, 'rgba(255,255,255,0.35)');
+            g.addColorStop(1, 'rgba(255,255,255,0)');
+            fctx.fillStyle = g;
+            fctx.beginPath();
+            fctx.arc(cx, cy, rad, 0, Math.PI * 2);
+            fctx.fill();
+          }
+
+          // Choose warm golden sand for lush shores, dark coastal volcanic ash for volcanic/cursed shores
+          const adjLandBiomes = [
+            nL ? getGroundBiome(x, y - 1) : null,
+            sL ? getGroundBiome(x, y + 1) : null,
+            wL ? getGroundBiome(x - 1, y) : null,
+            eL ? getGroundBiome(x + 1, y) : null,
+            nwL ? getGroundBiome(x - 1, y - 1) : null,
+            neL ? getGroundBiome(x + 1, y - 1) : null,
+            swL ? getGroundBiome(x - 1, y + 1) : null,
+            seL ? getGroundBiome(x + 1, y + 1) : null,
+          ].filter((b): b is TerrainType => Boolean(b && b !== 'water'));
+
+          const isDarkCoast =
+            adjLandBiomes.length > 0 &&
+            adjLandBiomes.every((b) => b === 'volcanic' || b === 'cursed');
+
+          fctx.globalCompositeOperation = 'source-in';
+          drawContinuousTerrainOn(fctx, isDarkCoast ? 'volcanic' : 'dirt', x, y, 0, 0, s, s);
+          fctx.globalCompositeOperation = 'source-atop';
+          fctx.fillStyle = isDarkCoast ? 'rgba(130, 118, 128, 0.28)' : 'rgba(246, 224, 168, 0.42)';
+          fctx.fillRect(0, 0, s, s);
+
+          ctx.drawImage(featherCanvas, 0, 0, s, s, px, py, drawTileSz, drawTileSz);
+
+          // Layer 3: Feather EACH edge's OWN exact land biome softly onto the outer lip (zero cross-biome bleed!)
+          const lip = s * 0.16;
+          const edgeEntries: Array<['n' | 's' | 'w' | 'e', TerrainType]> = [];
+          if (nL) edgeEntries.push(['n', getGroundBiome(x, y - 1)]);
+          if (sL) edgeEntries.push(['s', getGroundBiome(x, y + 1)]);
+          if (wL) edgeEntries.push(['w', getGroundBiome(x - 1, y)]);
+          if (eL) edgeEntries.push(['e', getGroundBiome(x + 1, y)]);
+
+          const byBiome = new Map<TerrainType, Array<'n' | 's' | 'w' | 'e'>>();
+          for (const [dir, b] of edgeEntries) {
+            if (b === 'water') continue;
+            const arr = byBiome.get(b) ?? [];
+            arr.push(dir);
+            byBiome.set(b, arr);
+          }
+
+          for (const [b, dirs] of byBiome.entries()) {
+            fctx.globalCompositeOperation = 'source-over';
+            fctx.clearRect(0, 0, s, s);
+            for (const dir of dirs) {
+              if (dir === 'n') {
+                const g = fctx.createLinearGradient(0, 0, 0, lip);
+                g.addColorStop(0, 'rgba(255,255,255,0.96)');
+                g.addColorStop(1, 'rgba(255,255,255,0)');
+                fctx.fillStyle = g;
+                fctx.fillRect(0, 0, s, lip);
+              } else if (dir === 's') {
+                const g = fctx.createLinearGradient(0, s, 0, s - lip);
+                g.addColorStop(0, 'rgba(255,255,255,0.96)');
+                g.addColorStop(1, 'rgba(255,255,255,0)');
+                fctx.fillStyle = g;
+                fctx.fillRect(0, s - lip, s, lip);
+              } else if (dir === 'w') {
+                const g = fctx.createLinearGradient(0, 0, lip, 0);
+                g.addColorStop(0, 'rgba(255,255,255,0.96)');
+                g.addColorStop(1, 'rgba(255,255,255,0)');
+                fctx.fillStyle = g;
+                fctx.fillRect(0, 0, lip, s);
+              } else if (dir === 'e') {
+                const g = fctx.createLinearGradient(s, 0, s - lip, 0);
+                g.addColorStop(0, 'rgba(255,255,255,0.96)');
+                g.addColorStop(1, 'rgba(255,255,255,0)');
+                fctx.fillStyle = g;
+                fctx.fillRect(s - lip, 0, lip, s);
+              }
+            }
+            fctx.globalCompositeOperation = 'source-in';
+            drawContinuousTerrainOn(fctx, b, x, y, 0, 0, s, s);
+            ctx.drawImage(featherCanvas, 0, 0, s, s, px, py, drawTileSz, drawTileSz);
+          }
+        }
+      }
+    }
+
+    // ================= PASS 2: SEAMLESS PAINTED COBBLESTONE ROADS =================
+    const isRoadLike = (x: number, y: number) => {
+      const t = tileAt(x, y);
+      return Boolean(t && (t.terrain === 'road' || t.townId));
+    };
+
+    const roadSegments: Array<{ cx: number; cy: number; connected: Array<[number, number]> }> = [];
+    for (let y = startRow; y <= endRow; y++) {
+      for (let x = startCol; x <= endCol; x++) {
+        if (!isExplored(x, y)) continue;
+        const tile = state.tiles[y * state.width + x];
+        if (tile.terrain !== 'road') continue;
+
+        const cx = offsetX + (x + 0.5) * tileSize;
+        const cy = offsetY + (y + 0.5) * tileSize;
+        const dirs: Array<[number, number]> = [
+          [0, -1],
+          [0, 1],
+          [-1, 0],
+          [1, 0],
+          [-1, -1],
+          [1, -1],
+          [-1, 1],
+          [1, 1],
+        ];
+        const connected: Array<[number, number]> = [];
+        for (const [dx, dy] of dirs) {
+          if (dx !== 0 && dy !== 0) {
+            if (isRoadLike(x + dx, y + dy) && !isRoadLike(x + dx, y) && !isRoadLike(x, y + dy)) {
+              connected.push([dx, dy]);
+            }
+          } else if (isRoadLike(x + dx, y + dy)) {
+            connected.push([dx, dy]);
+          }
+        }
+        roadSegments.push({ cx, cy, connected });
+      }
+    }
+
+    if (roadSegments.length > 0) {
+      const half = tileSize / 2;
+      const rw = tileSize * 0.44;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+
+      const traceAllRoads = () => {
+        ctx.beginPath();
+        for (const seg of roadSegments) {
+          ctx.moveTo(seg.cx, seg.cy);
+          ctx.lineTo(seg.cx + 0.1, seg.cy);
+          for (const [dx, dy] of seg.connected) {
+            ctx.moveTo(seg.cx, seg.cy);
+            ctx.lineTo(seg.cx + dx * half, seg.cy + dy * half);
+          }
+        }
+      };
+
+      // Layer 1: Soft earthy worn shoulder border
+      ctx.strokeStyle = 'rgba(72, 50, 26, 0.85)';
+      ctx.lineWidth = rw + 7;
+      traceAllRoads();
+      ctx.stroke();
+
+      // Layer 2: Real Nano Banana hand-painted cobblestone road fill aligned to world coordinates!
+      const roadImg = getTerrainImg('road');
+      if (roadImg) {
+        const pat = ctx.createPattern(roadImg, 'repeat');
+        if (pat) {
+          const mat = new DOMMatrix()
+            .translate(offsetX, offsetY)
+            .scale(tileSize / 160, tileSize / 160);
+          pat.setTransform(mat);
+          ctx.strokeStyle = pat;
+        } else {
+          ctx.strokeStyle = '#c4a674';
+        }
+      } else {
+        ctx.strokeStyle = '#c4a674';
+      }
+      ctx.lineWidth = rw;
+      traceAllRoads();
+      ctx.stroke();
+    }
+
+    // ================= PASS 3: 2.5D DEPTH-SORTED WORLD (ROW BY ROW!) =================
+    // Drawing mountains, trees, objects, castles, and heroes row-by-row gives genuine 2.5D overlap!
+    const objectsByRow = new Map<number, MapObject[]>();
+    for (const obj of state.objects) {
+      if (obj.consumed || obj.y < startRow - 1 || obj.y > endRow + 1 || obj.x < startCol - 1 || obj.x > endCol + 1)
+        continue;
+      if (!isExplored(obj.x, obj.y)) continue;
+      const arr = objectsByRow.get(obj.y) ?? [];
+      arr.push(obj);
+      objectsByRow.set(obj.y, arr);
+    }
+
+    const townsByRow = new Map<number, typeof state.towns>();
+    for (const town of state.towns) {
+      if (town.y < startRow - 2 || town.y > endRow + 2 || town.x < startCol - 2 || town.x > endCol + 2) continue;
+      if (!isExplored(town.x, town.y)) continue;
+      const arr = townsByRow.get(town.y) ?? [];
+      arr.push(town);
+      townsByRow.set(town.y, arr);
+    }
+
+    const heroesByRow = new Map<number, Hero[]>();
+    for (const hero of state.heroes) {
+      if (hero.y < startRow - 1 || hero.y > endRow + 1 || hero.x < startCol - 1 || hero.x > endCol + 1) continue;
+      if (!isExplored(hero.x, hero.y)) continue;
+      const arr = heroesByRow.get(hero.y) ?? [];
+      arr.push(hero);
+      heroesByRow.set(hero.y, arr);
+    }
+
+    for (let y = startRow; y <= endRow; y++) {
+      // 3a. Terrain Props (Mountains, Trees, Rocks, Lava, Bones) on this row
+      for (let x = startCol; x <= endCol; x++) {
+        if (!isExplored(x, y)) continue;
+        const tile = state.tiles[y * state.width + x];
+        const px = offsetX + x * tileSize;
+        const py = offsetY + y * tileSize;
+        const v = tileHash(x, y) % 8;
+
+        if (tile.terrain === 'mountain') {
+          const mtImg = getCachedImage('./assets/props/mountain_peak.png');
+          const h = tileHash(x, y);
+          const flip = (h & 1) === 1;
+          const jitter = 0.94 + ((h >> 3) % 16) * 0.01;
+          const sz = tileSize * 1.72 * jitter;
+
+          const drawPeak = (cx: number, cy: number, size: number, flipped: boolean) => {
+            if (mtImg) {
+              ctx.save();
+              ctx.translate(cx, cy);
+              if (flipped) ctx.scale(-1, 1);
+              ctx.drawImage(mtImg, -size / 2, -size / 2, size, size);
+              ctx.restore();
+            } else {
+              const spr = atlas.mountains[v];
+              ctx.drawImage(spr, cx - size / 2, cy - size / 2, size, size);
+            }
+          };
+
+          // Primary alpine peak
+          drawPeak(px + tileSize * 0.5, py + tileSize * 0.46, sz, flip);
+
+          // Continuous interlocking alpine ridges between adjacent mountain tiles!
+          const eastMt = tileAt(x + 1, y)?.terrain === 'mountain';
+          const southMt = tileAt(x, y + 1)?.terrain === 'mountain';
+          const seMt = tileAt(x + 1, y + 1)?.terrain === 'mountain';
+          if (eastMt) {
+            const rj = 0.92 + ((h >> 5) % 14) * 0.01;
+            drawPeak(px + tileSize, py + tileSize * 0.54, tileSize * 1.48 * rj, !flip);
+          }
+          if (southMt) {
+            const rj = 0.92 + ((h >> 7) % 14) * 0.01;
+            drawPeak(px + tileSize * 0.5, py + tileSize * 0.96, tileSize * 1.52 * rj, ((h >> 2) & 1) === 1);
+          }
+          if (seMt && (eastMt || southMt)) {
+            drawPeak(px + tileSize, py + tileSize * 0.98, tileSize * 1.5, ((h >> 4) & 1) === 1);
+          }
+        } else if (tile.decor === 'tree') {
+          const isForestBiome = tile.terrain === 'forest';
+          const h = tileHash(x, y);
+          const flip = (h & 1) === 1;
+          const jitter = 0.94 + ((h >>> 2) % 15) * 0.01;
+          const forestVariants = [
+            './assets/props/tree_forest_1.png',
+            './assets/props/tree_forest_2.png',
+            './assets/props/tree_forest_3.png',
+            './assets/props/tree_forest_4.png',
+          ];
+          const primaryPath =
+            tile.terrain === 'cursed'
+              ? './assets/props/tree_dead.png'
+              : isForestBiome
+                ? forestVariants[(h >>> 3) % forestVariants.length]
+                : './assets/props/tree_pine.png';
+          const bridgePath =
+            tile.terrain === 'cursed'
+              ? './assets/props/tree_dead.png'
+              : isForestBiome
+                ? forestVariants[(h >>> 5) % 2] // Lush elderwood canopies for interlocking walls
+                : './assets/props/tree_pine.png';
+
+          // Towering scale on forest terrain so impassable thickets clearly dominate the lighter woodland floor
+          const sz = tileSize * (isForestBiome ? 1.82 : 1.48) * jitter;
+
+          const drawTree = (
+            cx: number,
+            cy: number,
+            size: number,
+            flipped: boolean,
+            imgPath: string
+          ) => {
+            const img = getCachedImage(imgPath);
+            if (img) {
+              // Grounded soft dark canopy shadow underneath impenetrable forest clusters
+              if (isForestBiome) {
+                ctx.save();
+                ctx.fillStyle = 'rgba(7, 22, 10, 0.34)';
+                ctx.beginPath();
+                ctx.ellipse(cx, cy + size * 0.34, size * 0.38, size * 0.14, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+              }
+              ctx.save();
+              ctx.translate(cx, cy);
+              if (flipped) ctx.scale(-1, 1);
+              ctx.drawImage(img, -size / 2, -size / 2, size, size);
+              ctx.restore();
+            } else {
+              const pool =
+                tile.terrain === 'cursed'
+                  ? atlas.trees.cursed
+                  : isForestBiome
+                    ? atlas.trees.lush
+                    : atlas.trees.pine;
+              const spr = pool[v];
+              const sw = size * 0.9;
+              const sh = sw * (86 / 76);
+              ctx.drawImage(spr, cx - sw / 2, cy - sh * 0.5, sw, sh);
+            }
+          };
+
+          // Primary tree grove sprite (anchored higher on forest terrain for dramatic towering crowns!)
+          const anchorY = isForestBiome ? py + tileSize * 0.34 : py + tileSize * 0.44;
+          drawTree(px + tileSize * 0.5, anchorY, sz, flip, primaryPath);
+
+          // Interlocking continuous woodland canopy between adjacent forest tiles!
+          const eastTree = tileAt(x + 1, y)?.decor === 'tree';
+          const southTree = tileAt(x, y + 1)?.decor === 'tree';
+          const seTree = tileAt(x + 1, y + 1)?.decor === 'tree';
+          const bridgeScale = isForestBiome ? 1.56 : 1.3;
+          if (eastTree) {
+            const rj = 0.92 + ((h >>> 5) % 14) * 0.01;
+            drawTree(
+              px + tileSize,
+              anchorY + tileSize * 0.06,
+              tileSize * bridgeScale * rj,
+              !flip,
+              bridgePath
+            );
+          }
+          if (southTree) {
+            const rj = 0.92 + ((h >>> 7) % 14) * 0.01;
+            drawTree(
+              px + tileSize * 0.5,
+              anchorY + tileSize * 0.48,
+              tileSize * (bridgeScale + 0.04) * rj,
+              ((h >>> 3) & 1) === 1,
+              bridgePath
+            );
+          }
+          if (seTree && (eastTree || southTree)) {
+            drawTree(
+              px + tileSize,
+              anchorY + tileSize * 0.5,
+              tileSize * (bridgeScale + 0.02),
+              ((h >>> 4) & 1) === 1,
+              bridgePath
+            );
+          }
+        } else if (tile.decor === 'rock') {
+          const rockPath =
+            tile.terrain === 'volcanic'
+              ? './assets/props/obs_crystal.png'
+              : tile.terrain === 'cursed'
+                ? './assets/props/obs_pillar.png'
+                : './assets/props/obs_boulder.png';
+          const rockImg = getCachedImage(rockPath);
+          if (rockImg) {
+            const sz = tileSize * 0.92;
+            ctx.drawImage(rockImg, px + (tileSize - sz) / 2, py + tileSize - sz * 0.9, sz, sz);
+          } else {
+            const spr = atlas.rocks[v];
+            ctx.drawImage(spr, px, py - tileSize * 0.06, tileSize, tileSize);
+          }
+        } else if (tile.decor === 'lava') {
+          const crystalImg = getCachedImage('./assets/props/obs_crystal.png');
+          if (crystalImg) {
+            const sz = tileSize * 0.86;
+            ctx.drawImage(crystalImg, px + (tileSize - sz) / 2, py + tileSize - sz * 0.9, sz, sz);
+          } else {
+            const spr = atlas.lava[v];
+            ctx.drawImage(spr, px, py, tileSize, tileSize);
+          }
+        } else if (tile.decor === 'bones') {
+          const pillarImg = getCachedImage('./assets/props/obs_pillar.png');
+          if (pillarImg) {
+            const sz = tileSize * 0.88;
+            ctx.drawImage(pillarImg, px + (tileSize - sz) / 2, py + tileSize - sz * 0.9, sz, sz);
+          } else {
+            const spr = atlas.bones[0];
+            ctx.drawImage(spr, px, py, tileSize, tileSize);
+          }
+        }
+      }
+
+      // 3b. Map Objects on this row
+      const rowObjs = objectsByRow.get(y);
+      if (rowObjs) {
+        const selHeroForMarks = state.heroes.find((h) => h.id === state.selectedHeroId) ?? null;
+        for (const obj of rowObjs) {
+          const px = offsetX + obj.x * tileSize;
+          const py = offsetY + obj.y * tileSize;
+          const spr = objectSpritePath(obj);
+          const img = spr ? getCachedImage(spr) : null;
+
+          const isVisitedLandmark =
+            ((obj.type === 'stat_shrine' || obj.type === 'obelisk') &&
+              Boolean(selHeroForMarks?.visitedObjects.includes(obj.id))) ||
+            (obj.type === 'watchtower' && Boolean(obj.visitedByPlayerIds?.includes(human.id))) ||
+            (obj.type === 'windmill' && Boolean(obj.visitedThisWeek)) ||
+            (obj.type === 'fountain_luck' && Boolean(selHeroForMarks && selHeroForMarks.tempLuckBonus >= 1));
+
+          // Ground contact shadow
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.34)';
+          ctx.beginPath();
+          ctx.ellipse(px + tileSize / 2, py + tileSize * 0.78, tileSize * 0.34, tileSize * 0.14, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Soft warm golden shimmer behind unvisited shrines, obelisks, watchtowers, vaults, windmills, luck fountains & artifacts
+          if (
+            obj.type === 'artifact' ||
+            obj.type === 'vault' ||
+            ((obj.type === 'stat_shrine' ||
+              obj.type === 'obelisk' ||
+              obj.type === 'watchtower' ||
+              obj.type === 'fountain_luck' ||
+              obj.type === 'windmill') &&
+              !isVisitedLandmark)
+          ) {
+            const pulse = 0.55 + 0.35 * Math.sin(animPhase * 0.35 + obj.x + obj.y);
+            const glow = ctx.createRadialGradient(
+              px + tileSize / 2,
+              py + tileSize * 0.5,
+              3,
+              px + tileSize / 2,
+              py + tileSize * 0.5,
+              tileSize * 0.5
+            );
+            glow.addColorStop(0, `rgba(254, 240, 138, ${0.65 * pulse})`);
+            glow.addColorStop(1, 'rgba(234, 179, 8, 0)');
+            ctx.fillStyle = glow;
+            ctx.beginPath();
+            ctx.arc(px + tileSize / 2, py + tileSize * 0.5, tileSize * 0.5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          if (img) {
+            const scale =
+              obj.type === 'mine' || obj.type === 'external_dwelling' || obj.type === 'vault'
+                ? 1.28
+                : obj.type === 'watchtower'
+                  ? 1.18
+                  : obj.type === 'monster'
+                    ? 1.12
+                    : obj.type === 'resource_pile'
+                      ? 0.84
+                      : obj.type === 'artifact'
+                        ? 0.88
+                        : 1.02;
+            const aspect = img.naturalWidth / Math.max(1, img.naturalHeight);
+            const drawH = tileSize * scale;
+            const drawW = obj.type === 'watchtower' ? drawH * aspect : drawH;
+            ctx.drawImage(img, px + (tileSize - drawW) / 2, py + tileSize - drawH * 0.9, drawW, drawH);
+          } else {
+            // Shimmering glowing relic / resource medallion!
+            const pulse = 0.65 + 0.35 * Math.sin(animPhase * 0.4 + obj.x);
+            if (obj.type === 'artifact') {
+              const g = ctx.createRadialGradient(
+                px + tileSize / 2,
+                py + tileSize / 2,
+                2,
+                px + tileSize / 2,
+                py + tileSize / 2,
+                tileSize * 0.48
+              );
+              g.addColorStop(0, `rgba(254, 240, 138, ${0.75 * pulse})`);
+              g.addColorStop(1, 'rgba(234, 179, 8, 0)');
+              ctx.fillStyle = g;
+              ctx.beginPath();
+              ctx.arc(px + tileSize / 2, py + tileSize / 2, tileSize * 0.48, 0, Math.PI * 2);
+              ctx.fill();
+            }
+            ctx.fillStyle = 'rgba(28, 19, 12, 0.78)';
+            ctx.strokeStyle = obj.type === 'artifact' ? '#fde047' : '#b58932';
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.arc(px + tileSize / 2, py + tileSize / 2, tileSize * 0.32, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.font = `${Math.round(tileSize * 0.44)}px serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            const icon =
+              obj.type === 'artifact'
+                ? ARTIFACTS[obj.artifactId ?? '']?.icon ?? '👑'
+                : obj.type === 'campfire'
+                  ? '🔥'
+                  : obj.resourceType === 'gold'
+                    ? '🪙'
+                    : obj.resourceType === 'wood'
+                      ? '🪵'
+                      : obj.resourceType === 'ore'
+                        ? '🪨'
+                        : obj.resourceType === 'crystal'
+                          ? '💎'
+                          : obj.resourceType === 'gems'
+                            ? '💠'
+                            : obj.resourceType === 'mercury'
+                              ? '🧪'
+                              : '🌋';
+            ctx.fillText(icon, px + tileSize / 2, py + tileSize / 2 + 1);
+          }
+
+          // Animated Waving Faction Pennant Flag on Owned Mines & External Dwellings!
+          if ((obj.type === 'mine' || obj.type === 'external_dwelling') && obj.ownerId) {
+            const owner = state.players.find((p) => p.id === obj.ownerId);
+            if (owner) {
+              const wave = Math.sin(animPhase * 0.55 + obj.x) * 2.5;
+              ctx.fillStyle = '#e5e7eb';
+              ctx.fillRect(px + tileSize * 0.74, py + 2, 2.5, tileSize * 0.46);
+              ctx.fillStyle = owner.hexColor;
+              ctx.beginPath();
+              ctx.moveTo(px + tileSize * 0.76, py + 3);
+              ctx.quadraticCurveTo(px + tileSize * 0.9, py + 6 + wave, px + tileSize * 1.02, py + 9 - wave * 0.6);
+              ctx.lineTo(px + tileSize * 0.76, py + 17);
+              ctx.closePath();
+              ctx.fill();
+              ctx.strokeStyle = '#111';
+              ctx.lineWidth = 0.8;
+              ctx.stroke();
+            }
+          }
+        }
+      }
+
+      // 3c. Castles / Towns on this row
+      const rowTowns = townsByRow.get(y);
+      if (rowTowns) {
+        for (const town of rowTowns) {
+          const px = offsetX + town.x * tileSize;
+          const py = offsetY + town.y * tileSize;
+          const f = FACTIONS[town.faction];
+          const img = getCachedImage(f.castleSprite);
+          const owner = town.ownerId ? state.players.find((p) => p.id === town.ownerId) : null;
+
+          // Ground shadow + royal faction halo
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+          ctx.beginPath();
+          ctx.ellipse(px + tileSize / 2, py + tileSize * 0.76, tileSize * 0.74, tileSize * 0.34, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          if (owner) {
+            ctx.strokeStyle = owner.hexColor;
+            ctx.lineWidth = 2.4;
+            ctx.beginPath();
+            ctx.ellipse(px + tileSize / 2, py + tileSize * 0.76, tileSize * 0.72, tileSize * 0.32, 0, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+
+          if (img) {
+            const sz = tileSize * 1.78;
+            ctx.drawImage(img, px + (tileSize - sz) / 2, py + tileSize - sz * 0.85, sz, sz);
+          }
+
+          // Engraved Town Nameplate Ribbon
+          ctx.font = 'bold 11px Cinzel, serif';
+          const tw = ctx.measureText(town.name).width + 18;
+          const rx = px + tileSize / 2 - tw / 2;
+          const ry = py + tileSize - 3;
+          ctx.fillStyle = 'rgba(22, 15, 9, 0.92)';
+          ctx.fillRect(rx, ry, tw, 17);
+          ctx.strokeStyle = owner ? owner.hexColor : '#cbd5e1';
+          ctx.lineWidth = 1.6;
+          ctx.strokeRect(rx, ry, tw, 17);
+          ctx.fillStyle = '#fef3c7';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(town.name, px + tileSize / 2, ry + 8.5);
+        }
+      }
+
+      // 3d. Mounted Heroes on this row (with smooth sub-tile horseback glide + gallop bob!)
+      const rowHeroes = heroesByRow.get(y);
+      if (rowHeroes) {
+        const nowPerf = performance.now();
+        for (const hero of rowHeroes) {
+          let drawX = hero.x;
+          let drawY = hero.y;
+          let bobY = 0;
+          const anim = heroAnimRef.current.get(hero.id);
+          if (anim) {
+            const p = Math.min(1, (nowPerf - anim.startTime) / 140);
+            drawX = anim.fromX + (anim.toX - anim.fromX) * p;
+            drawY = anim.fromY + (anim.toY - anim.fromY) * p;
+            bobY = -Math.sin(p * Math.PI) * 3.5;
+          }
+
+          const px = offsetX + drawX * tileSize;
+          const py = offsetY + drawY * tileSize;
+          const owner = state.players.find((p) => p.id === hero.ownerId);
+          const isSelected = hero.id === state.selectedHeroId;
+
+          // Ground shadow
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+          ctx.beginPath();
+          ctx.ellipse(px + tileSize / 2, py + tileSize * 0.76, tileSize * 0.42, tileSize * 0.18, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          if (isSelected) {
+            const pulse = 1 + Math.sin(animPhase * 0.45) * 0.08;
+            ctx.strokeStyle = '#fde047';
+            ctx.lineWidth = 2.8;
+            ctx.beginPath();
+            ctx.ellipse(
+              px + tileSize / 2,
+              py + tileSize * 0.76,
+              tileSize * 0.46 * pulse,
+              tileSize * 0.22 * pulse,
+              0,
+              0,
+              Math.PI * 2
+            );
+            ctx.stroke();
+          }
+
+          if (owner) {
+            ctx.fillStyle = `${owner.hexColor}55`;
+            ctx.beginPath();
+            ctx.ellipse(px + tileSize / 2, py + tileSize * 0.76, tileSize * 0.36, tileSize * 0.16, 0, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          const img = getCachedImage(FACTIONS[hero.faction].heroSprite);
+          if (img) {
+            const sz = tileSize * 1.28;
+            ctx.save();
+            ctx.translate(px + tileSize / 2, py + tileSize / 2 - 5 + bobY);
+            if (hero.facing === 'left') ctx.scale(-1, 1);
+            ctx.drawImage(img, -sz / 2, -sz / 2, sz, sz);
+            ctx.restore();
+          }
+        }
+      }
+    }
+
+    // ================= PASS 4: DIRECTIONAL ARROW PATH =================
+    if (plannedPath.length > 0) {
+      const selHero = state.heroes.find((h) => h.id === state.selectedHeroId);
+      plannedPath.forEach((step, idx) => {
+        const px = offsetX + (step.x + 0.5) * tileSize;
+        const py = offsetY + (step.y + 0.5) * tileSize;
+        const isLast = idx === plannedPath.length - 1;
+        const color = step.dayIndex === 0 ? '#4ade80' : step.dayIndex === 1 ? '#facc15' : '#f87171';
+
+        if (isLast) {
+          // Glowing destination reticle
+          ctx.strokeStyle = '#140c06';
+          ctx.lineWidth = 5;
+          ctx.beginPath();
+          ctx.arc(px, py, tileSize * 0.3, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 2.8;
+          ctx.beginPath();
+          ctx.arc(px, py, tileSize * 0.3, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.moveTo(px - 7, py - 7);
+          ctx.lineTo(px + 7, py + 7);
+          ctx.moveTo(px + 7, py - 7);
+          ctx.lineTo(px - 7, py + 7);
+          ctx.stroke();
+
+          // Multi-day journey badge whenever destination cannot be reached today
+          if (step.dayIndex >= 1) {
+            const totalDays = step.dayIndex + 1;
+            const label = `${totalDays} days`;
+            ctx.save();
+            ctx.font = 'bold 12px Cinzel, Georgia, serif';
+            const tw = ctx.measureText(label).width;
+            const padX = 8;
+            const bw = tw + padX * 2;
+            const bh = 20;
+            const placeBelow = py - tileSize * 0.42 - bh < 10;
+            const bx = Math.max(6, Math.min(w - bw - 6, px - bw / 2));
+            const by = placeBelow ? py + tileSize * 0.42 : py - tileSize * 0.42 - bh;
+
+            // Pill background + crisp border matching day-tier color
+            ctx.fillStyle = 'rgba(18, 12, 7, 0.92)';
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.roundRect(bx, by, bw, bh, 5);
+            ctx.fill();
+            ctx.stroke();
+
+            // Subtle pointer notch toward destination reticle
+            const tipX = Math.max(bx + 7, Math.min(bx + bw - 7, px));
+            ctx.fillStyle = color;
+            ctx.beginPath();
+            if (placeBelow) {
+              ctx.moveTo(tipX - 4, by);
+              ctx.lineTo(tipX + 4, by);
+              ctx.lineTo(tipX, by - 4);
+            } else {
+              ctx.moveTo(tipX - 4, by + bh);
+              ctx.lineTo(tipX + 4, by + bh);
+              ctx.lineTo(tipX, by + bh + 4);
+            }
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.fillStyle = color;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(label, bx + bw / 2, by + bh / 2 + 0.5);
+            ctx.restore();
+          }
+        } else {
+          // Directional chevron pointing toward next step!
+          const prev = idx === 0 ? selHero ?? step : plannedPath[idx - 1];
+          const next = plannedPath[idx + 1];
+          const angle = Math.atan2(next.y - prev.y, next.x - prev.x);
+
+          ctx.save();
+          ctx.translate(px, py);
+          ctx.rotate(angle);
+          ctx.fillStyle = color;
+          ctx.strokeStyle = '#1a120a';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(9, 0);
+          ctx.lineTo(-5, -6);
+          ctx.lineTo(-2, 0);
+          ctx.lineTo(-5, 6);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+      });
+    }
+
+    // ================= PASS 5: SOFT FEATHERED SHROUD / FOG OF WAR =================
+    for (let y = startRow; y <= endRow; y++) {
+      for (let x = startCol; x <= endCol; x++) {
+        const px = offsetX + x * tileSize;
+        const py = offsetY + y * tileSize;
+        if (!isExplored(x, y)) {
+          ctx.fillStyle = '#0d0a07';
+          ctx.fillRect(px - 0.5, py - 0.5, tileSize + 1, tileSize + 1);
+          continue;
+        }
+        // Soft cloud-shadow vignette along edges touching unexplored tiles!
+        const fogN = !isExplored(x, y - 1);
+        const fogS = !isExplored(x, y + 1);
+        const fogW = !isExplored(x - 1, y);
+        const fogE = !isExplored(x + 1, y);
+        const fade = tileSize * 0.42;
+
+        if (fogN) {
+          const g = ctx.createLinearGradient(px, py, px, py + fade);
+          g.addColorStop(0, 'rgba(13, 10, 7, 0.92)');
+          g.addColorStop(1, 'rgba(13, 10, 7, 0)');
+          ctx.fillStyle = g;
+          ctx.fillRect(px, py, tileSize + 0.5, fade);
+        }
+        if (fogS) {
+          const g = ctx.createLinearGradient(px, py + tileSize, px, py + tileSize - fade);
+          g.addColorStop(0, 'rgba(13, 10, 7, 0.92)');
+          g.addColorStop(1, 'rgba(13, 10, 7, 0)');
+          ctx.fillStyle = g;
+          ctx.fillRect(px, py + tileSize - fade, tileSize + 0.5, fade);
+        }
+        if (fogW) {
+          const g = ctx.createLinearGradient(px, py, px + fade, py);
+          g.addColorStop(0, 'rgba(13, 10, 7, 0.92)');
+          g.addColorStop(1, 'rgba(13, 10, 7, 0)');
+          ctx.fillStyle = g;
+          ctx.fillRect(px, py, fade, tileSize + 0.5);
+        }
+        if (fogE) {
+          const g = ctx.createLinearGradient(px + tileSize, py, px + tileSize - fade, py);
+          g.addColorStop(0, 'rgba(13, 10, 7, 0.92)');
+          g.addColorStop(1, 'rgba(13, 10, 7, 0)');
+          ctx.fillStyle = g;
+          ctx.fillRect(px + tileSize - fade, py, fade, tileSize + 0.5);
+        }
+      }
+    }
+  }, [state, plannedPath, tileSize, onCameraChange, renderTick, animPhase]);
+
+  const screenToTile = (clientX: number, clientY: number): { x: number; y: number } | null => {
+    const canvas = canvasRef.current;
+    if (!canvas) return null;
+    const rect = canvas.getBoundingClientRect();
+    const mx = clientX - rect.left;
+    const my = clientY - rect.top;
+    const offsetX = rect.width / 2 - (camRef.current.x + 0.5) * tileSize;
+    const offsetY = rect.height / 2 - (camRef.current.y + 0.5) * tileSize;
+    const tx = Math.floor((mx - offsetX) / tileSize);
+    const ty = Math.floor((my - offsetY) / tileSize);
+    if (tx < 0 || ty < 0 || tx >= state.width || ty >= state.height) return null;
+    return { x: tx, y: ty };
+  };
+
+  const describeTile = (tx: number, ty: number): string => {
+    const human = state.players.find((p) => !p.isAI) ?? state.players[0];
+    if (!human.explored[ty * state.width + tx]) return 'Unexplored Shroud';
+
+    const hero = state.heroes.find((h) => h.x === tx && h.y === ty);
+    if (hero) {
+      const owner = state.players.find((p) => p.id === hero.ownerId);
+      return `${hero.name} (Lv.${hero.level} ${hero.title || FACTIONS[hero.faction].name}) — ${owner?.name ?? ''}`;
+    }
+
+    const town = state.towns.find((t) => t.x === tx && t.y === ty);
+    if (town) {
+      const owner = town.ownerId ? state.players.find((p) => p.id === town.ownerId)?.name : 'Neutral';
+      return `🏰 ${town.name} (${FACTIONS[town.faction].name} Town • ${owner})`;
+    }
+
+    const tile = state.tiles[ty * state.width + tx];
+    if (tile.objectId) {
+      const obj = state.objects.find((o) => o.id === tile.objectId && !o.consumed);
+      if (obj) {
+        if (obj.type === 'monster' && obj.monsterStack) {
+          const u = UNITS[obj.monsterStack.unitId];
+          const selHero: Hero | undefined = state.heroes.find((h) => h.id === state.selectedHeroId);
+          let threat = '';
+          if (selHero) {
+            const myStr = estimateArmyStrength(selHero.army, selHero);
+            const mStr = estimateArmyStrength([obj.monsterStack]);
+            const ratio = mStr / Math.max(1, myStr);
+            threat =
+              ratio < 0.45
+                ? ' • Threat: Easy'
+                : ratio < 0.85
+                  ? ' • Threat: Fair'
+                  : ratio < 1.35
+                    ? ' • Threat: Challenging'
+                    : ' • Threat: Deadly!';
+          }
+          return `${formatStackGroupPhrase(obj.monsterStack.count, u.plural)}${threat}`;
+        }
+        if (obj.type === 'watchtower') {
+          const seen = Boolean(obj.visitedByPlayerIds?.includes(human.id));
+          return `Watchtower • ${seen ? 'Already Scouted' : 'Reveals Vast Area'}`;
+        }
+        if (obj.type === 'external_dwelling' && obj.dwellingUnitId) {
+          const du = UNITS[obj.dwellingUnitId];
+          const owner = obj.ownerId ? state.players.find((p) => p.id === obj.ownerId)?.name : 'Guarded';
+          return `${obj.name} (${du.plural} · ${owner}${obj.ownerId === human.id ? ` · ${obj.availableCount ?? 0} avail` : ''})`;
+        }
+        if (obj.type === 'vault') {
+          return `${obj.name} • Guarded Treasure Vault (Gold & Legendary Relic!)`;
+        }
+        if (obj.type === 'mine') {
+          const owner = obj.ownerId ? state.players.find((p) => p.id === obj.ownerId)?.name : 'Unclaimed';
+          return `⛏️ ${obj.name} (${owner})`;
+        }
+        if (obj.type === 'artifact' && obj.artifactId) {
+          const art = ARTIFACTS[obj.artifactId];
+          return `${art.icon} ${art.name} (${art.description})`;
+        }
+        const selHero: Hero | undefined = state.heroes.find((h) => h.id === state.selectedHeroId);
+        if (obj.type === 'stat_shrine' || obj.type === 'obelisk') {
+          const visited = Boolean(selHero?.visitedObjects.includes(obj.id));
+          return `${obj.name} • ${visited ? `Visited by ${selHero!.name}` : 'Not Visited'}`;
+        }
+        if (obj.type === 'windmill') {
+          return `${obj.name} • ${obj.visitedThisWeek ? 'Visited this week' : 'Ready this week'}`;
+        }
+        if (obj.type === 'fountain_luck') {
+          const blessed = Boolean(selHero && selHero.tempLuckBonus >= 1);
+          return `${obj.name} • ${blessed ? 'Already Blessed' : 'Not Visited'}`;
+        }
+        if (obj.type === 'magic_well') {
+          const full = Boolean(selHero && selHero.mana >= selHero.maxMana);
+          return `${obj.name} • ${full ? 'Mana Full' : 'Restores Mana'}`;
+        }
+        return obj.name;
+      }
+    }
+
+    return `${tile.terrain[0].toUpperCase() + tile.terrain.slice(1)} (${tx}, ${ty})`;
+  };
+
+  const handleMouseDown = (e: React.MouseEvent) => {
+    dragRef.current = {
+      dragging: true,
+      moved: false,
+      startX: e.clientX,
+      startY: e.clientY,
+      camStartX: camRef.current.x,
+      camStartY: camRef.current.y,
+    };
+  };
+
+  const handleMouseMove = (e: React.MouseEvent) => {
+    if (dragRef.current.dragging) {
+      const dx = e.clientX - dragRef.current.startX;
+      const dy = e.clientY - dragRef.current.startY;
+      if (Math.abs(dx) > 5 || Math.abs(dy) > 5) {
+        dragRef.current.moved = true;
+        camRef.current.x = dragRef.current.camStartX - dx / tileSize;
+        camRef.current.y = dragRef.current.camStartY - dy / tileSize;
+        setRenderTick((t) => t + 1);
+      }
+      return;
+    }
+    const pos = screenToTile(e.clientX, e.clientY);
+    setHoverInfo(pos ? describeTile(pos.x, pos.y) : '');
+  };
+
+  const handleMouseUp = (e: React.MouseEvent) => {
+    const wasMoved = dragRef.current.moved;
+    dragRef.current.dragging = false;
+    if (!wasMoved) {
+      const pos = screenToTile(e.clientX, e.clientY);
+      if (pos) onTileClick(pos.x, pos.y);
+    }
+  };
+
+  const handleDoubleClick = (e: React.MouseEvent) => {
+    const pos = screenToTile(e.clientX, e.clientY);
+    if (pos) onTileDoubleClick(pos.x, pos.y);
+  };
+
+  const zoomPct = Math.round((tileSize / 58) * 100);
+
+  return (
+    <div ref={containerRef} className="map-viewport">
+      <canvas
+        ref={canvasRef}
+        style={{
+          width: '100%',
+          height: '100%',
+          display: 'block',
+          cursor: dragRef.current.dragging ? 'grabbing' : 'pointer',
+        }}
+        onMouseDown={handleMouseDown}
+        onMouseMove={handleMouseMove}
+        onMouseUp={handleMouseUp}
+        onMouseLeave={() => {
+          dragRef.current.dragging = false;
+          setHoverInfo('');
+        }}
+        onDoubleClick={handleDoubleClick}
+      />
+
+      {/* Map Zoom Controls */}
+      <div
+        className="hmm-panel"
+        onClick={(e) => e.stopPropagation()}
+        onMouseDown={(e) => e.stopPropagation()}
+        style={{
+          position: 'absolute',
+          top: 10,
+          right: 10,
+          display: 'flex',
+          alignItems: 'center',
+          gap: 4,
+          padding: 4,
+          zIndex: 12,
+        }}
+      >
+        <DelayedTooltip content="Zoom Out (-)">
+          <button
+            className="hmm-btn hmm-btn-sm"
+            style={{ padding: '2px 9px', fontSize: 15, lineHeight: 1.1 }}
+            disabled={tileSize <= 32}
+            onClick={() => setTileSize((prev) => Math.max(32, prev - 6))}
+          >
+            −
+          </button>
+        </DelayedTooltip>
+        <DelayedTooltip content="Reset Zoom (0)">
+          <button
+            className="hmm-btn hmm-btn-sm"
+            style={{
+              padding: '3px 7px',
+              fontSize: 12,
+              minWidth: 46,
+              fontFamily: 'Crimson Pro, Georgia, serif',
+              fontWeight: 700,
+            }}
+            onClick={() => setTileSize(58)}
+          >
+            {zoomPct}%
+          </button>
+        </DelayedTooltip>
+        <DelayedTooltip content="Zoom In (+)">
+          <button
+            className="hmm-btn hmm-btn-sm"
+            style={{ padding: '2px 9px', fontSize: 15, lineHeight: 1.1 }}
+            disabled={tileSize >= 84}
+            onClick={() => setTileSize((prev) => Math.min(84, prev + 6))}
+          >
+            +
+          </button>
+        </DelayedTooltip>
+      </div>
+
+      {hoverInfo && <div className="map-tooltip-bar">{hoverInfo}</div>}
+    </div>
+  );
+};
