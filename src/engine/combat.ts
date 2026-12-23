@@ -2,6 +2,7 @@ import { ARTIFACTS } from './data/artifacts';
 import { getHeroSpecialty } from './data/factions';
 import { SPELLS } from './data/spells';
 import { UNITS } from './data/units';
+import { getDifficultyProfile } from './difficulty';
 import {
   addLog,
   addUnitToArmy,
@@ -25,6 +26,22 @@ import {
 
 export const HEX_COLS = 11;
 export const HEX_ROWS = 9;
+
+function isAIControlledCombatSide(state: GameState, combat: CombatState, side: CombatSide): boolean {
+  const hero = getHeroForSide(state, combat, side);
+  if (hero) {
+    const owner = state.players.find((p) => p.id === hero.ownerId);
+    return Boolean(owner?.isAI);
+  }
+  if (side === 'defender' && combat.context.defenderTownId) {
+    const town = state.towns.find((t) => t.id === combat.context.defenderTownId);
+    if (town?.ownerId) {
+      const owner = state.players.find((p) => p.id === town.ownerId);
+      return Boolean(owner?.isAI);
+    }
+  }
+  return false;
+}
 
 function collectHeroArtifacts(hero: Hero): string[] {
   const items: string[] = [];
@@ -410,6 +427,16 @@ function calcDamageRange(
   // Paladin undead bane
   if (au.traits.includes('undead_bane') && du.traits.includes('undead')) {
     skillMult *= 1.25;
+  }
+
+  // Difficulty combat scaling for AI-controlled armies (applies vs Human & Neutrals; neutral in AI-vs-AI)
+  const diffProf = getDifficultyProfile(state.difficulty);
+  const atkIsAI = isAIControlledCombatSide(state, combat, atk.side);
+  const defIsAI = isAIControlledCombatSide(state, combat, def.side);
+  if (atkIsAI && !defIsAI) {
+    skillMult *= diffProf.aiCombatDamageDealtMult;
+  } else if (defIsAI && !atkIsAI) {
+    skillMult *= diffProf.aiCombatDamageTakenMult;
   }
 
   // Bless / Curse
@@ -1350,6 +1377,14 @@ export function castCombatSpell(
     }
     let finalDmg = Math.round(baseDmg * dmgMult);
     if (u.traits.includes('magic_resist_25')) finalDmg = Math.round(finalDmg * 0.75);
+    const diffProf = getDifficultyProfile(state.difficulty);
+    const casterIsAI = isAIControlledCombatSide(state, combat, side);
+    const targetIsAI = isAIControlledCombatSide(state, combat, st.side);
+    if (casterIsAI && !targetIsAI) {
+      finalDmg = Math.max(1, Math.round(finalDmg * diffProf.aiCombatDamageDealtMult));
+    } else if (targetIsAI && !casterIsAI) {
+      finalDmg = Math.max(1, Math.round(finalDmg * diffProf.aiCombatDamageTakenMult));
+    }
     const { kills, actualDmg } = applyDamageToStack(combat, st, finalDmg, spell.color);
     combat.combatLog.unshift(
       `${spell.icon} ${hero.name}'s ${spell.name} blasted ${u.plural} for ${actualDmg} dmg${kills > 0 ? ` (${kills} slain)` : ''}!`
@@ -1487,13 +1522,15 @@ export function executeCombatAITurn(
   }
 
   const diff = difficultyOverride ?? state.difficulty;
+  const isElite = diff === 'hard' || diff === 'brutal';
+  const isBrutal = diff === 'brutal';
   let castSpellHint: { spellId: SpellId; targetHex: { col: number; row: number } } | undefined;
 
   // 1. Optional smart spell cast by this side's Hero (once per round)
   const side = active.side;
   const alreadyCast = side === 'attacker' ? combat.attackerSpellCastThisRound : combat.defenderSpellCastThisRound;
   const hero = getHeroForSide(state, combat, side);
-  // Easy AI skips casting ~40% of rounds; Normal & Hard cast every round they have good targets
+  // Easy AI skips casting ~40% of rounds; Normal, Hard & Brutal cast every round they have good targets
   const wantsToCast = diff !== 'easy' || Math.random() > 0.4;
   if (hero && !alreadyCast && hero.mana >= 5 && wantsToCast) {
     const enemies = combat.stacks.filter((s) => s.count > 0 && s.side !== side);
@@ -1506,33 +1543,79 @@ export function executeCombatAITurn(
 
       if (validTargets.length > 0) {
         if (hero.spells.includes('fireball') && hero.mana >= 15) {
-          // Check if any hex hits 2+ enemies without hitting allies
+          // Evaluate candidate centers around enemies to maximize multi-target AoE value without friendly fire
+          const seen = new Set<string>();
+          let bestCenter: { col: number; row: number } | null = null;
+          let bestValue = 0;
           for (const e of validTargets) {
-            const hexes = [{ col: e.col, row: e.row }, ...getHexNeighbors(e.col, e.row)];
-            const eHits = enemies.filter((x) => hexes.some((h) => h.col === x.col && h.row === x.row)).length;
-            const aHits = allies.filter((x) => hexes.some((h) => h.col === x.col && h.row === x.row)).length;
-            if (eHits >= 2 && aHits === 0) {
-              if (castCombatSpell(state, combat, side, 'fireball', { col: e.col, row: e.row })) {
-                castSpellHint = { spellId: 'fireball', targetHex: { col: e.col, row: e.row } };
+            const cands = isElite ? [{ col: e.col, row: e.row }, ...getHexNeighbors(e.col, e.row)] : [{ col: e.col, row: e.row }];
+            for (const c of cands) {
+              const k = `${c.col},${c.row}`;
+              if (seen.has(k)) continue;
+              seen.add(k);
+              const hexes = [c, ...getHexNeighbors(c.col, c.row)];
+              const hitEnemies = enemies.filter(
+                (x) =>
+                  !UNITS[x.unitId].traits.includes('spell_immune') &&
+                  !UNITS[x.unitId].traits.includes('fire_immune') &&
+                  hexes.some((h) => h.col === x.col && h.row === x.row)
+              );
+              const aHits = allies.filter((x) => hexes.some((h) => h.col === x.col && h.row === x.row)).length;
+              if (hitEnemies.length >= 2 && aHits === 0) {
+                const val = hitEnemies.reduce((acc, x) => acc + x.count * UNITS[x.unitId].aiValue, 0);
+                if (val > bestValue) {
+                  bestValue = val;
+                  bestCenter = c;
+                }
               }
-              break;
             }
+          }
+          if (bestCenter && castCombatSpell(state, combat, side, 'fireball', bestCenter)) {
+            castSpellHint = { spellId: 'fireball', targetHex: bestCenter };
           }
         }
         let castNow = side === 'attacker' ? combat.attackerSpellCastThisRound : combat.defenderSpellCastThisRound;
-        if (!castNow && diff === 'hard' && hero.spells.includes('frost_ring') && hero.mana >= 12) {
+        if (!castNow && isElite && hero.spells.includes('frost_ring') && hero.mana >= 12) {
+          const seen = new Set<string>();
+          let bestCenter: { col: number; row: number } | null = null;
+          let bestValue = 0;
           for (const e of validTargets) {
-            const center = getHexNeighbors(e.col, e.row)[0];
-            if (!center) continue;
-            const ring = getHexNeighbors(center.col, center.row);
-            const eHits = enemies.filter((x) => ring.some((h) => h.col === x.col && h.row === x.row)).length;
-            const aHits = allies.filter((x) => ring.some((h) => h.col === x.col && h.row === x.row)).length;
-            if (eHits >= 2 && aHits === 0) {
-              if (castCombatSpell(state, combat, side, 'frost_ring', center)) {
-                castSpellHint = { spellId: 'frost_ring', targetHex: center };
+            for (const center of getHexNeighbors(e.col, e.row)) {
+              const k = `${center.col},${center.row}`;
+              if (seen.has(k)) continue;
+              seen.add(k);
+              const ring = getHexNeighbors(center.col, center.row);
+              const hitEnemies = enemies.filter(
+                (x) =>
+                  !UNITS[x.unitId].traits.includes('spell_immune') &&
+                  ring.some((h) => h.col === x.col && h.row === x.row)
+              );
+              const aHits = allies.filter((x) => ring.some((h) => h.col === x.col && h.row === x.row)).length;
+              if (hitEnemies.length >= 2 && aHits === 0) {
+                const val = hitEnemies.reduce((acc, x) => acc + x.count * UNITS[x.unitId].aiValue, 0);
+                if (val > bestValue) {
+                  bestValue = val;
+                  bestCenter = center;
+                }
               }
-              break;
             }
+          }
+          if (bestCenter && castCombatSpell(state, combat, side, 'frost_ring', bestCenter)) {
+            castSpellHint = { spellId: 'frost_ring', targetHex: bestCenter };
+          }
+        }
+        castNow = side === 'attacker' ? combat.attackerSpellCastThisRound : combat.defenderSpellCastThisRound;
+        if (!castNow && isElite && hero.spells.includes('cure') && hero.mana >= 6) {
+          const afflictedAlly = allies
+            .filter(
+              (a) =>
+                !UNITS[a.unitId].traits.includes('undead') &&
+                !UNITS[a.unitId].traits.includes('spell_immune') &&
+                (a.blindRounds > 0 || a.slowRounds > 0 || a.curseRounds > 0)
+            )
+            .sort((a, b) => b.count * UNITS[b.unitId].aiValue - a.count * UNITS[a.unitId].aiValue)[0];
+          if (afflictedAlly && castCombatSpell(state, combat, side, 'cure', { col: afflictedAlly.col, row: afflictedAlly.row })) {
+            castSpellHint = { spellId: 'cure', targetHex: { col: afflictedAlly.col, row: afflictedAlly.row } };
           }
         }
         castNow = side === 'attacker' ? combat.attackerSpellCastThisRound : combat.defenderSpellCastThisRound;
@@ -1541,26 +1624,33 @@ export function executeCombatAITurn(
           if (castCombatSpell(state, combat, side, 'lightning_bolt', th)) {
             castSpellHint = { spellId: 'lightning_bolt', targetHex: th };
           }
-        } else if (!castNow && hero.spells.includes('haste') && hero.mana >= 6 && combat.round === 1) {
+        } else if (!castNow && hero.spells.includes('haste') && hero.mana >= 6 && (combat.round === 1 || (isBrutal && combat.round <= 2))) {
           const meleeAlly = allies
-            .filter((a) => !UNITS[a.unitId].traits.includes('ranged') && a.hasteRounds === 0)
+            .filter((a) => !UNITS[a.unitId].traits.includes('ranged') && a.hasteRounds === 0 && !UNITS[a.unitId].traits.includes('spell_immune'))
             .sort((a, b) => b.count * UNITS[b.unitId].aiValue - a.count * UNITS[a.unitId].aiValue)[0];
           if (meleeAlly && castCombatSpell(state, combat, side, 'haste', { col: meleeAlly.col, row: meleeAlly.row })) {
             castSpellHint = { spellId: 'haste', targetHex: { col: meleeAlly.col, row: meleeAlly.row } };
           }
-        } else if (!castNow && diff === 'hard' && hero.spells.includes('bless') && hero.mana >= 5) {
+        } else if (!castNow && isElite && hero.spells.includes('bless') && hero.mana >= 5) {
           const topLivingAlly = allies
             .filter((a) => !UNITS[a.unitId].traits.includes('undead') && !UNITS[a.unitId].traits.includes('spell_immune') && a.blessRounds === 0)
             .sort((a, b) => b.count * UNITS[b.unitId].aiValue - a.count * UNITS[a.unitId].aiValue)[0];
           if (topLivingAlly && castCombatSpell(state, combat, side, 'bless', { col: topLivingAlly.col, row: topLivingAlly.row })) {
             castSpellHint = { spellId: 'bless', targetHex: { col: topLivingAlly.col, row: topLivingAlly.row } };
           }
+        } else if (!castNow && isElite && hero.spells.includes('shield') && hero.mana >= 5) {
+          const frontlineAlly = allies
+            .filter((a) => !UNITS[a.unitId].traits.includes('spell_immune') && a.shieldRounds === 0)
+            .sort((a, b) => b.count * UNITS[b.unitId].aiValue - a.count * UNITS[a.unitId].aiValue)[0];
+          if (frontlineAlly && castCombatSpell(state, combat, side, 'shield', { col: frontlineAlly.col, row: frontlineAlly.row })) {
+            castSpellHint = { spellId: 'shield', targetHex: { col: frontlineAlly.col, row: frontlineAlly.row } };
+          }
         } else if (!castNow && hero.spells.includes('slow') && hero.mana >= 6) {
           const fastEnemy = validTargets.find((e) => e.slowRounds === 0 && !UNITS[e.unitId].traits.includes('ranged'));
           if (fastEnemy && castCombatSpell(state, combat, side, 'slow', { col: fastEnemy.col, row: fastEnemy.row })) {
             castSpellHint = { spellId: 'slow', targetHex: { col: fastEnemy.col, row: fastEnemy.row } };
           }
-        } else if (!castNow && diff === 'hard' && hero.spells.includes('curse') && hero.mana >= 6) {
+        } else if (!castNow && isElite && hero.spells.includes('curse') && hero.mana >= 6) {
           const heavyLiving = validTargets.find(
             (e) => !UNITS[e.unitId].traits.includes('undead') && e.curseRounds === 0
           );
@@ -1593,8 +1683,8 @@ export function executeCombatAITurn(
         const u = UNITS[e.unitId];
         const avgKills = (prev.minKills + prev.maxKills) / 2;
         let score = avgKills * u.aiValue + (prev.minDmg + prev.maxDmg) * 0.6;
-        if (u.traits.includes('ranged')) score *= diff === 'hard' ? 1.7 : 1.45;
-        if (diff === 'hard' && prev.minKills >= e.count) score *= 1.25; // Finish off dangerous stacks
+        if (u.traits.includes('ranged')) score *= isBrutal ? 1.85 : isElite ? 1.7 : 1.45;
+        if (isElite && prev.minKills >= e.count) score *= isBrutal ? 1.35 : 1.25; // Finish off dangerous stacks
         return { e, score };
       })
       .sort((a, b) => b.score - a.score);
@@ -1631,11 +1721,12 @@ export function executeCombatAITurn(
       const eu = UNITS[e.unitId];
       const au = UNITS[active.unitId];
       const gain = ((prev.minKills + prev.maxKills) / 2) * eu.aiValue + prev.maxDmg * 0.5;
-      const retWeight = diff === 'hard' ? 1.05 : diff === 'easy' ? 0.45 : 0.85;
+      const retWeight = isBrutal ? 1.15 : isElite ? 1.05 : diff === 'easy' ? 0.45 : 0.85;
       const loss = ((prev.retMinKills + prev.retMaxKills) / 2) * au.aiValue * retWeight;
       let score = gain - loss;
-      if (eu.traits.includes('ranged')) score += diff === 'hard' ? 260 : 160;
-      if (diff === 'hard' && !prev.willRetaliate) score += 120;
+      if (eu.traits.includes('ranged')) score += isBrutal ? 320 : isElite ? 260 : 160;
+      if (isElite && !prev.willRetaliate) score += isBrutal ? 170 : 120;
+      if (isElite && prev.minKills >= e.count) score *= isBrutal ? 1.3 : 1.2;
       scoredAttacks.push({
         targetId: e.id,
         moveHex: adjNow ? undefined : { col: attackHex.col, row: attackHex.row },
@@ -1654,12 +1745,26 @@ export function executeCombatAITurn(
     return castSpellHint;
   }
 
-  // 4. Otherwise advance toward closest high-priority enemy (or toward breached gate in siege!)
+  // 4. Otherwise advance toward closest high-priority enemy (or Wait on Hard/Brutal to bait first strike!)
   // Siege defenders inside walls stay behind intact walls if attackers are outside!
   if (combat.siege && active.side === 'defender' && active.col >= 8 && !UNITS[active.unitId].traits.includes('flying')) {
     const anyAttackerInside = enemies.some((e) => e.col >= 7);
     if (!anyAttackerInside) {
       performDefend(state, combat);
+      return castSpellHint;
+    }
+  }
+
+  // Smart Wait: on Hard/Brutal, let approaching enemy melee walk into our strike range before committing
+  if (isElite && !active.hasWaited && !UNITS[active.unitId].traits.includes('ranged')) {
+    const pendingEnemyMelee = enemies.some(
+      (e) =>
+        !e.hasActed &&
+        !UNITS[e.unitId].traits.includes('ranged') &&
+        hexDistance(active.col, active.row, e.col, e.row) <= (isBrutal ? 8 : 6)
+    );
+    if (pendingEnemyMelee) {
+      performWait(state, combat);
       return castSpellHint;
     }
   }

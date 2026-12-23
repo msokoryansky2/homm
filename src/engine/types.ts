@@ -371,7 +371,7 @@ export interface Player {
 }
 
 export type MapSizeOption = 'small' | 'medium' | 'large' | 'huge';
-export type DifficultyOption = 'easy' | 'normal' | 'hard';
+export type DifficultyOption = 'easy' | 'normal' | 'hard' | 'brutal';
 export type RichnessOption = 'poor' | 'normal' | 'rich';
 
 export interface NewGameConfig {

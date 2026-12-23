@@ -1,10 +1,11 @@
 import { UNITS } from './data/units';
+import { getDifficultyProfile } from './difficulty';
 import {
   addLog,
   addUnitToArmy,
-  canAfford,
   estimateArmyStrength,
   getHeroEffectiveStats,
+  optimizeHeroArtifacts,
 } from './helpers';
 import { moveHeroAlongPath } from './adventure';
 import { applyCombatOutcomeToGame, initCombat, runAutoCombat } from './combat';
@@ -72,13 +73,15 @@ function runAITownManagement(state: GameState, player: Player): void {
       }
     }
 
-    // 2. If player has 0 heroes and enough gold, hire a new hero at Tavern!
+    // 2. Hire Tavern heroes: always re-hire at 0 heroes, and expand up to difficulty's aiMaxHeroes when wealthy!
+    const prof = getDifficultyProfile(state.difficulty);
     const myHeroes = state.heroes.filter((h) => h.ownerId === player.id);
+    const goldThreshold = myHeroes.length === 0 ? 2500 : 5000 + myHeroes.length * 2200;
     if (
-      myHeroes.length === 0 &&
+      myHeroes.length < prof.aiMaxHeroes &&
       town.buildings.includes('tavern') &&
       !town.visitingHeroId &&
-      player.resources.gold >= 2500
+      player.resources.gold >= goldThreshold
     ) {
       const poolId = player.tavernHeroPool[0] ?? `${town.faction}_1`;
       hireTavernHero(state, town.id, poolId);
@@ -136,7 +139,10 @@ interface ScoredTarget {
 function pickBestTargetForAIHero(state: GameState, player: Player, hero: Hero): ScoredTarget | null {
   const heroStr = estimateArmyStrength(hero.army, hero);
   const eff = getHeroEffectiveStats(hero);
-  const aggression = state.difficulty === 'hard' ? 0.92 : state.difficulty === 'easy' ? 1.35 : 1.1;
+  const prof = getDifficultyProfile(state.difficulty);
+  const aggression = prof.aiAggression;
+  const isAggressive = state.difficulty === 'hard' || state.difficulty === 'brutal';
+  const isBrutal = state.difficulty === 'brutal';
 
   const candidates: ScoredTarget[] = [];
 
@@ -150,11 +156,11 @@ function pickBestTargetForAIHero(state: GameState, player: Player, hero: Hero): 
       );
       if ((garrStr > 400 || (availStr > 1200 && player.resources.gold > 1800)) && hero.inTownId !== town.id) {
         const dist = Math.hypot(town.x - hero.x, town.y - hero.y);
-        if (dist < 14) {
+        if (dist < (isAggressive ? 18 : 14)) {
           candidates.push({
             x: town.x,
             y: town.y,
-            score: 800 + (garrStr + availStr * 0.4) * 0.15 - dist * 45,
+            score: 850 + (garrStr + availStr * 0.4) * 0.16 - dist * 42,
             label: `Reinforce at ${town.name}`,
           });
         }
@@ -167,15 +173,24 @@ function pickBestTargetForAIHero(state: GameState, player: Player, hero: Hero): 
       const defStr =
         estimateArmyStrength(town.garrison) +
         (visiting ? estimateArmyStrength(visiting.army, visiting) : 0) +
-        (town.buildings.includes('fort') ? 900 : 0);
+        (town.buildings.includes('fort') ? (isBrutal ? 650 : 900) : 0);
 
       if (heroStr >= defStr * aggression) {
         const dist = Math.hypot(town.x - hero.x, town.y - hero.y);
-        const bonus = town.ownerId ? 2400 : 1700;
+        const ownerPlayer = town.ownerId ? state.players.find((p) => p.id === town.ownerId) : null;
+        const isHumanTown = Boolean(ownerPlayer && !ownerPlayer.isAI);
+        const bonus = town.ownerId
+          ? isHumanTown && isAggressive
+            ? isBrutal
+              ? 3600
+              : 2950
+            : 2400
+          : 1750;
+        const distPenalty = isBrutal ? 26 : isAggressive ? 38 : 55;
         candidates.push({
           x: town.x,
           y: town.y,
-          score: bonus - dist * 55,
+          score: bonus - dist * distPenalty,
           label: `Siege ${town.name}`,
         });
       }
@@ -188,28 +203,45 @@ function pickBestTargetForAIHero(state: GameState, player: Player, hero: Hero): 
     const enemyStr = estimateArmyStrength(enemy.army, enemy);
     if (heroStr >= enemyStr * aggression) {
       const dist = Math.hypot(enemy.x - hero.x, enemy.y - hero.y);
-      if (dist < 18) {
+      if (dist <= prof.aiHeroHuntRange) {
+        const enemyOwner = state.players.find((p) => p.id === enemy.ownerId);
+        const isHumanHero = Boolean(enemyOwner && !enemyOwner.isAI);
+        const baseHunt = isHumanHero && isAggressive ? (isBrutal ? 2800 : 2300) : 1850;
+        const distPenalty = isBrutal ? 30 : isAggressive ? 44 : 65;
         candidates.push({
           x: enemy.x,
           y: enemy.y,
-          score: 1850 - dist * 65,
+          score: baseHunt - dist * distPenalty,
           label: `Attack ${enemy.name}`,
         });
       }
     }
   }
 
-  // 3. Map Objects (Mines, Artifacts, Chests, Resources, Shrines, Winnable Monsters)
+  // 3. Map Objects (Mines, Artifacts, Chests, Resources, Shrines, External Dwellings, Vaults, Winnable Monsters)
   for (const obj of state.objects) {
     if (obj.consumed) continue;
     const dist = Math.hypot(obj.x - hero.x, obj.y - hero.y);
-    if (dist > 26) continue;
+    if (dist > prof.aiObjectScanRange) continue;
 
     let baseScore = 0;
     if (obj.type === 'mine' && obj.ownerId !== player.id) {
       baseScore = obj.mineResource === 'gold' ? 1450 : obj.mineResource === 'wood' || obj.mineResource === 'ore' ? 1250 : 1100;
     } else if (obj.type === 'artifact') {
       baseScore = 1350;
+    } else if (obj.type === 'external_dwelling' && obj.ownerId !== player.id) {
+      if (!obj.monsterStack || heroStr >= estimateArmyStrength([obj.monsterStack]) * (aggression * 1.05)) {
+        baseScore = isAggressive ? 1280 : 1020;
+      } else {
+        continue;
+      }
+    } else if (obj.type === 'vault' && obj.vaultArmy && obj.vaultArmy.length > 0 && isAggressive) {
+      const vStr = estimateArmyStrength(obj.vaultArmy);
+      if (heroStr >= vStr * (aggression * 1.1)) {
+        baseScore = 1600;
+      } else {
+        continue;
+      }
     } else if (obj.type === 'treasure_chest') {
       baseScore = 950;
     } else if (obj.type === 'resource_pile' || obj.type === 'campfire') {
@@ -235,7 +267,7 @@ function pickBestTargetForAIHero(state: GameState, player: Player, hero: Hero): 
     candidates.push({
       x: obj.x,
       y: obj.y,
-      score: baseScore - dist * 58,
+      score: baseScore - dist * 55,
       label: obj.name,
     });
   }
@@ -251,13 +283,17 @@ export function executeAITurn(state: GameState, playerId: string): AITurnOutcome
   }
 
   const summary: string[] = [];
+  const prof = getDifficultyProfile(state.difficulty);
   runAITownManagement(state, player);
 
   const myHeroIds = state.heroes.filter((h) => h.ownerId === player.id).map((h) => h.id);
 
   for (const hId of myHeroIds) {
+    const startHero = state.heroes.find((h) => h.id === hId);
+    if (startHero) optimizeHeroArtifacts(startHero);
+
     let actions = 0;
-    while (actions++ < 5) {
+    while (actions++ < prof.aiActionsPerTurn) {
       const hero = state.heroes.find((h) => h.id === hId);
       if (!hero || hero.movement < 1) break;
 

@@ -2,6 +2,7 @@ import { ARTIFACTS } from './data/artifacts';
 import { FACTIONS, getHeroSpecialty } from './data/factions';
 import { ALL_SKILL_IDS } from './data/skills';
 import { UNITS } from './data/units';
+import { getDifficultyProfile } from './difficulty';
 import {
   ArtifactSlot,
   FactionId,
@@ -440,6 +441,18 @@ export function getPlayerDailyIncome(state: GameState, playerId: string): Resour
   for (const hero of state.heroes) {
     if (hero.ownerId !== playerId) continue;
     income.gold += getHeroEffectiveStats(hero).dailyGold;
+  }
+  const owner = state.players.find((p) => p.id === playerId);
+  if (owner?.isAI) {
+    const mult = getDifficultyProfile(state.difficulty).aiDailyIncomeMult;
+    if (mult !== 1.0) {
+      income.gold = Math.round((income.gold * mult) / 50) * 50;
+      for (const rt of ['wood', 'ore', 'mercury', 'sulfur', 'crystal', 'gems'] as ResourceType[]) {
+        if (income[rt] > 0) {
+          income[rt] = Math.max(1, Math.round(income[rt] * mult));
+        }
+      }
+    }
   }
   return income;
 }

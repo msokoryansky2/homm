@@ -4,6 +4,7 @@ import { FACTIONS, FACTION_LIST } from '../engine/data/factions';
 import { SECONDARY_SKILLS, SKILL_RANK_NAMES } from '../engine/data/skills';
 import { SPELLS } from '../engine/data/spells';
 import { getFactionAllUnits, UNITS } from '../engine/data/units';
+import { DIFFICULTY_LEVELS, DIFFICULTY_PROFILES } from '../engine/difficulty';
 import { getHeroEffectiveStats } from '../engine/helpers';
 import {
   ALL_HERO_TEMPLATES,
@@ -75,11 +76,12 @@ const PRESET_OPTIONS: Array<{ id: MeleePowerPreset; label: string; desc: string 
   { id: 'epic', label: 'Epic Clash', desc: 'Endgame armies with Dragons & Phoenixes (~38k power, Lv. 13 heroes)' },
 ];
 
-const DIFFICULTY_OPTIONS: Array<{ id: DifficultyOption; label: string; desc: string }> = [
-  { id: 'easy', label: 'Easy', desc: 'Forgiving AI tactics · Matched enemies scale to 78% power.' },
-  { id: 'normal', label: 'Normal', desc: 'Smart tactical AI · Matched enemies scale to 100% power.' },
-  { id: 'hard', label: 'Hard', desc: 'Ruthless tactical AI & optimal spells · Matched enemies scale to 128% power.' },
-];
+const DIFFICULTY_OPTIONS: Array<{ id: DifficultyOption; label: string; desc: string }> =
+  DIFFICULTY_LEVELS.map((id) => ({
+    id,
+    label: DIFFICULTY_PROFILES[id].label,
+    desc: DIFFICULTY_PROFILES[id].meleeDesc,
+  }));
 
 export const MeleeSetupScreen: React.FC<MeleeSetupScreenProps> = ({
   config,
@@ -1022,7 +1024,7 @@ export const MeleeSetupScreen: React.FC<MeleeSetupScreenProps> = ({
           <div className="font-heading" style={labelStyle}>
             AI Difficulty
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 90px)', gap: 6 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 82px)', gap: 6 }}>
             {DIFFICULTY_OPTIONS.map((d) => (
               <DelayedTooltip key={d.id} content={d.desc}>
                 <button

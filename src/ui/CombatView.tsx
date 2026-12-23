@@ -315,8 +315,8 @@ export const CombatView: React.FC<CombatViewProps> = ({
     const delayMs = autoPlay ? 65 : 150;
     const timer = window.setTimeout(() => {
       const cloned: CombatState = JSON.parse(JSON.stringify(combat));
-      // When Auto-Play commands the player's own army, use smart tactical AI regardless of map difficulty
-      const aiSpellHint = executeCombatAITurn(gameState, cloned, isHumanAuto ? 'hard' : undefined);
+      // When Auto-Play commands the player's own army, use top tactical AI regardless of map difficulty
+      const aiSpellHint = executeCombatAITurn(gameState, cloned, isHumanAuto ? 'brutal' : undefined);
       commitAnimatedTransition(combat, cloned, aiSpellHint, autoPlay);
     }, delayMs);
     return () => window.clearTimeout(timer);

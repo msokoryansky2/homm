@@ -17,6 +17,7 @@ import {
   getHeroEffectiveStats,
   spendResources,
 } from './helpers';
+import { getDifficultyProfile } from './difficulty';
 import { createHeroFromTemplate, revealFogAround } from './mapgen';
 import { BuildingId, GameState, Hero, Player, ResourceType, Town, UnitStack } from './types';
 
@@ -349,6 +350,18 @@ export function hireTavernHero(state: GameState, townId: string, templateId: str
   }
 
   const hero = createHeroFromTemplate(newId, heroFaction, templateId, player.id, town.x, town.y, false);
+  if (player.isAI) {
+    const statBonus = getDifficultyProfile(state.difficulty).aiHeroStatBonus;
+    if (statBonus > 0) {
+      hero.attack += statBonus;
+      hero.defense += statBonus;
+      hero.spellPower += statBonus;
+      hero.knowledge += statBonus;
+      const eff = getHeroEffectiveStats(hero);
+      hero.maxMana = eff.maxMana;
+      hero.mana = eff.maxMana;
+    }
+  }
   hero.inTownId = town.id;
   town.visitingHeroId = hero.id;
   state.heroes.push(hero);
@@ -563,15 +576,17 @@ export function recruitFromExternalDwelling(
 }
 
 export function applyWeeklyTownGrowth(state: GameState): void {
+  const aiGrowthMult = getDifficultyProfile(state.difficulty).aiWeeklyGrowthMult;
   for (const town of state.towns) {
-    const mult = getTownGrowthMultiplier(town);
+    const owner = town.ownerId ? state.players.find((p) => p.id === town.ownerId) : null;
+    const mult = getTownGrowthMultiplier(town) * (owner?.isAI ? aiGrowthMult : 1.0);
     for (let i = 0; i < 6; i++) {
       const tier = (i + 1) as 1 | 2 | 3 | 4 | 5 | 6;
       const dwId = `dwelling_${tier}` as BuildingId;
       if (town.buildings.includes(dwId)) {
         const activeId = getTownActiveUnitId(town, tier);
         const u = UNITS[activeId];
-        const gain = Math.round(u.growth * mult);
+        const gain = Math.max(1, Math.round(u.growth * mult));
         town.availableUnits[u.id] = (town.availableUnits[u.id] ?? 0) + gain;
       }
     }

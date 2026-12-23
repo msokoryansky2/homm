@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { FACTIONS, FACTION_LIST } from '../engine/data/factions';
+import { DIFFICULTY_LEVELS, DIFFICULTY_PROFILES } from '../engine/difficulty';
 import { musicEngine } from '../engine/music';
 import { SECONDARY_SKILLS } from '../engine/data/skills';
 import { SPELLS } from '../engine/data/spells';
@@ -415,17 +416,21 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             <div className="font-heading" style={groupLabelStyle}>
               DIFFICULTY
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 102px))', gap: 7, maxWidth: '100%' }}>
-              {(['easy', 'normal', 'hard'] as const).map((d) => (
-                <button
-                  key={d}
-                  className={`hmm-btn ${difficulty === d ? 'hmm-btn-gold' : ''}`}
-                  style={{ width: '100%' }}
-                  onClick={() => setDifficulty(d)}
-                >
-                  {d[0].toUpperCase() + d.slice(1)}
-                </button>
-              ))}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 92px))', gap: 7, maxWidth: '100%' }}>
+              {DIFFICULTY_LEVELS.map((d) => {
+                const prof = DIFFICULTY_PROFILES[d];
+                return (
+                  <DelayedTooltip key={d} content={prof.campaignDesc}>
+                    <button
+                      className={`hmm-btn ${difficulty === d ? 'hmm-btn-gold' : ''}`}
+                      style={{ width: '100%' }}
+                      onClick={() => setDifficulty(d)}
+                    >
+                      {prof.label}
+                    </button>
+                  </DelayedTooltip>
+                );
+              })}
             </div>
           </div>
 

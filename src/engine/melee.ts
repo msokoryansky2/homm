@@ -3,6 +3,7 @@ import { FACTIONS, FACTION_LIST } from './data/factions';
 import { SPELLS } from './data/spells';
 import { ALL_UNIT_IDS, FACTION_UNITS, getUnitUpgradeChain, UNITS } from './data/units';
 import { initCombat } from './combat';
+import { DIFFICULTY_PROFILES, getDifficultyProfile } from './difficulty';
 import { emptyResources, getHeroEffectiveStats } from './helpers';
 import {
   ArtifactSlot,
@@ -97,9 +98,10 @@ export const POWER_PRESET_TARGETS: Record<MeleePowerPreset, number> = {
 };
 
 export const DIFFICULTY_POWER_MULT: Record<DifficultyOption, number> = {
-  easy: 0.78,
-  normal: 1.0,
-  hard: 1.28,
+  easy: DIFFICULTY_PROFILES.easy.meleeEnemyPowerMult,
+  normal: DIFFICULTY_PROFILES.normal.meleeEnemyPowerMult,
+  hard: DIFFICULTY_PROFILES.hard.meleeEnemyPowerMult,
+  brutal: DIFFICULTY_PROFILES.brutal.meleeEnemyPowerMult,
 };
 
 function pickRandom<T>(arr: readonly T[]): T {
@@ -353,10 +355,11 @@ export function createMatchedEnemyConfig(
   opts?: { faction?: FactionId; mixedArmy?: boolean; hasHero?: boolean }
 ): MeleeSideConfig {
   const playerPower = Math.max(2500, calcSideCombatPower(player));
-  const targetEnemyPower = Math.round(playerPower * DIFFICULTY_POWER_MULT[difficulty]);
+  const diffProf = getDifficultyProfile(difficulty);
+  const targetEnemyPower = Math.round(playerPower * diffProf.meleeEnemyPowerMult);
   const otherFactions = FACTION_LIST.filter((f) => f !== player.faction);
   const faction = opts?.faction ?? pickRandom(otherFactions);
-  const levelOffset = difficulty === 'easy' ? -2 : difficulty === 'hard' ? 2 : 0;
+  const levelOffset = diffProf.meleeEnemyLevelOffset;
   const level = Math.max(1, Math.min(20, player.level + levelOffset));
   const preset: MeleePowerPreset =
     targetEnemyPower < 8000 ? 'skirmish' : targetEnemyPower < 24000 ? 'midgame' : 'epic';

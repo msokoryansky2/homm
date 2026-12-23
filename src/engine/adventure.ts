@@ -632,7 +632,6 @@ export function checkVictoryAndElimination(state: GameState): void {
 }
 
 export function applyWeeklyRoamingArmyGrowth(state: GameState): number {
-  const diffMult = state.difficulty === 'hard' ? 1.28 : state.difficulty === 'easy' ? 0.78 : 1.0;
   let grownCount = 0;
 
   for (const obj of state.objects) {
@@ -644,9 +643,9 @@ export function applyWeeklyRoamingArmyGrowth(state: GameState): number {
     const u = UNITS[obj.monsterStack.unitId];
     if (!u) continue;
 
-    // Proportional weekly neutral growth (~18% compounding + ~40% native dwelling growth, min +1/wk),
-    // so roaming stacks visibly climb quantity brackets over weeks and stay meaningful into the late game!
-    const rawGain = (obj.monsterStack.count * 0.18 + u.growth * 0.4) * diffMult;
+    // Difficulty-independent brisk weekly neutral growth (~35% compounding + 75% native dwelling growth, min +1/wk),
+    // so roaming armies surge rapidly across quantity brackets and remain formidable into the mid and late game!
+    const rawGain = obj.monsterStack.count * 0.35 + u.growth * 0.75;
     const gain = Math.max(1, Math.round(rawGain));
     const nextCount = Math.min(999, obj.monsterStack.count + gain);
     if (nextCount > obj.monsterStack.count) {

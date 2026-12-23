@@ -1,7 +1,8 @@
 import { MAJOR_ARTIFACTS, MINOR_ARTIFACTS, RELIC_ARTIFACTS } from './data/artifacts';
 import { FACTIONS, FACTION_LIST } from './data/factions';
-import { SPELLS_BY_LEVEL } from './data/spells';
+import { SPELLS, SPELLS_BY_LEVEL } from './data/spells';
 import { FACTION_UNITS, UNITS } from './data/units';
+import { getDifficultyProfile } from './difficulty';
 import { getHeroEffectiveStats } from './helpers';
 import { SeededRNG } from './rng';
 import {
@@ -47,22 +48,8 @@ function getMapDimensions(size: MapSizeOption): { width: number; height: number 
 }
 
 function getStartingResources(difficulty: DifficultyOption, isAI: boolean) {
-  if (isAI) {
-    if (difficulty === 'easy') {
-      return { gold: 7000, wood: 12, ore: 12, mercury: 3, sulfur: 3, crystal: 3, gems: 3 };
-    }
-    if (difficulty === 'hard') {
-      return { gold: 15000, wood: 26, ore: 26, mercury: 10, sulfur: 10, crystal: 10, gems: 10 };
-    }
-    return { gold: 10000, wood: 18, ore: 18, mercury: 6, sulfur: 6, crystal: 6, gems: 6 };
-  }
-  if (difficulty === 'easy') {
-    return { gold: 15000, wood: 25, ore: 25, mercury: 8, sulfur: 8, crystal: 8, gems: 8 };
-  }
-  if (difficulty === 'hard') {
-    return { gold: 7500, wood: 12, ore: 12, mercury: 3, sulfur: 3, crystal: 3, gems: 3 };
-  }
-  return { gold: 10000, wood: 18, ore: 18, mercury: 6, sulfur: 6, crystal: 6, gems: 6 };
+  const prof = getDifficultyProfile(difficulty);
+  return { ...(isAI ? prof.aiStartResources : prof.humanStartResources) };
 }
 
 function createMageGuildSpells(rng: SeededRNG): SpellId[] {
@@ -985,14 +972,17 @@ export function generateNewGame(config: NewGameConfig): GameState {
     const native = FACTIONS[p.faction].nativeTerrain;
     clearCircle(anchor.x, anchor.y, 5, native);
 
+    const diffProf = getDifficultyProfile(config.difficulty);
     const starterBuildings: BuildingId[] = [
       'town_hall',
       'tavern',
       'dwelling_1',
       'dwelling_2',
     ];
-    if (config.difficulty === 'easy' && !p.isAI) starterBuildings.push('fort');
-    if (config.difficulty === 'hard' && p.isAI) starterBuildings.push('fort');
+    const bonusBuildings = p.isAI ? diffProf.aiBonusBuildings : diffProf.humanBonusBuildings;
+    for (const bId of bonusBuildings) {
+      if (!starterBuildings.includes(bId)) starterBuildings.push(bId);
+    }
 
     const town = createTown(
       `town_p${i}`,
@@ -1014,6 +1004,30 @@ export function generateNewGame(config: NewGameConfig): GameState {
     const chosenTpl =
       i === 0 ? config.startingHeroTemplateId : rng.pick(FACTIONS[p.faction].heroTemplates).id;
     const hero = createHeroFromTemplate(`hero_p${i}_1`, p.faction, chosenTpl, p.id, hx, hy, true);
+    if (p.isAI) {
+      if (diffProf.aiHeroStatBonus > 0) {
+        hero.attack += diffProf.aiHeroStatBonus;
+        hero.defense += diffProf.aiHeroStatBonus;
+        hero.spellPower += diffProf.aiHeroStatBonus;
+        hero.knowledge += diffProf.aiHeroStatBonus;
+      }
+      if (diffProf.aiStartTier3Bonus) {
+        const u3 = FACTION_UNITS[p.faction][2];
+        hero.army[2] = { unitId: u3, count: Math.max(3, Math.round(UNITS[u3].growth * 0.65)) };
+      }
+      if (town.buildings.includes('mage_guild_1')) {
+        for (const sid of town.mageGuildSpells) {
+          if (SPELLS[sid]?.level === 1 && !hero.spells.includes(sid)) {
+            hero.spells.push(sid);
+          }
+        }
+      }
+      const eff = getHeroEffectiveStats(hero);
+      hero.maxMana = eff.maxMana;
+      hero.mana = eff.maxMana;
+      hero.maxMovement = eff.maxMovement;
+      hero.movement = eff.maxMovement;
+    }
     heroes.push(hero);
     markOccupied(hx, hy);
     p.tavernHeroPool = p.tavernHeroPool.filter((id) => id !== hero.templateId);
