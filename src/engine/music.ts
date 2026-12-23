@@ -614,6 +614,7 @@ class FactionMusicEngine {
   private tubeCurveLead: Float32Array<ArrayBuffer> | null = null;
   private tubeCurveCrunch: Float32Array<ArrayBuffer> | null = null;
   private schedulerId: number | null = null;
+  private suspendTimerId: number | null = null;
   private nextNoteTime = 0;
   private stepIndex = 0;
   private settings: MusicSettings;
@@ -658,17 +659,40 @@ class FactionMusicEngine {
     }
   }
 
+  private isActivelyAudible(): boolean {
+    return this.settings.enabled && this.settings.volume > 0.001;
+  }
+
+  private cancelPendingSuspend(): void {
+    if (this.suspendTimerId !== null) {
+      window.clearTimeout(this.suspendTimerId);
+      this.suspendTimerId = null;
+    }
+  }
+
+  private scheduleSuspendAfterFade(): void {
+    this.cancelPendingSuspend();
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    this.suspendTimerId = window.setTimeout(() => {
+      this.suspendTimerId = null;
+      if (!this.isActivelyAudible() && this.ctx && this.ctx.state === 'running') {
+        this.ctx.suspend().catch(() => {});
+      }
+    }, 260);
+  }
+
   private bindFirstGesture(): void {
     if (typeof window === 'undefined' || this.gestureBound) return;
     this.gestureBound = true;
     const unlock = () => {
-      if (!this.settings.enabled) return;
+      if (!this.isActivelyAudible()) return;
       if (!this.ensureAudioContext() || !this.ctx) return;
+      this.cancelPendingSuspend();
       if (this.ctx.state === 'suspended') {
         this.ctx
           .resume()
           .then(() => {
-            if (this.settings.enabled && this.schedulerId === null) this.startLoop();
+            if (this.isActivelyAudible() && this.schedulerId === null) this.startLoop();
           })
           .catch(() => {});
       } else if (this.schedulerId === null) {
@@ -1505,12 +1529,13 @@ class FactionMusicEngine {
   public setEnabled(enabled: boolean): void {
     this.settings.enabled = enabled;
     this.savePrefs();
-    if (enabled) {
+    if (this.isActivelyAudible()) {
+      this.cancelPendingSuspend();
       if (this.ensureAudioContext() && this.ctx && this.masterGain) {
         const startNow = () => {
-          if (!this.settings.enabled || !this.ctx || !this.masterGain) return;
+          if (!this.isActivelyAudible() || !this.ctx || !this.masterGain) return;
           this.masterGain.gain.cancelScheduledValues(this.ctx.currentTime);
-          this.masterGain.gain.setValueAtTime(this.targetMasterGain(), this.ctx.currentTime);
+          this.masterGain.gain.setTargetAtTime(this.targetMasterGain(), this.ctx.currentTime, 0.03);
           this.startLoop();
         };
         if (this.ctx.state === 'suspended') {
@@ -1522,9 +1547,10 @@ class FactionMusicEngine {
     } else {
       if (this.ctx && this.masterGain) {
         this.masterGain.gain.cancelScheduledValues(this.ctx.currentTime);
-        this.masterGain.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.08);
+        this.masterGain.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.05);
       }
       this.stopLoop();
+      this.scheduleSuspendAfterFade();
     }
     this.emit();
   }
@@ -1532,9 +1558,28 @@ class FactionMusicEngine {
   public setVolume(vol: number): void {
     this.settings.volume = Math.max(0, Math.min(1, vol));
     this.savePrefs();
-    if (this.ctx && this.masterGain && this.settings.enabled) {
-      this.masterGain.gain.cancelScheduledValues(this.ctx.currentTime);
-      this.masterGain.gain.setTargetAtTime(this.targetMasterGain(), this.ctx.currentTime, 0.04);
+    if (this.isActivelyAudible()) {
+      this.cancelPendingSuspend();
+      if (this.ensureAudioContext() && this.ctx && this.masterGain) {
+        const applyVolume = () => {
+          if (!this.isActivelyAudible() || !this.ctx || !this.masterGain) return;
+          this.masterGain.gain.cancelScheduledValues(this.ctx.currentTime);
+          this.masterGain.gain.setTargetAtTime(this.targetMasterGain(), this.ctx.currentTime, 0.04);
+          if (this.schedulerId === null) this.startLoop();
+        };
+        if (this.ctx.state === 'suspended') {
+          this.ctx.resume().then(applyVolume).catch(() => {});
+        } else {
+          applyVolume();
+        }
+      }
+    } else {
+      if (this.ctx && this.masterGain) {
+        this.masterGain.gain.cancelScheduledValues(this.ctx.currentTime);
+        this.masterGain.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.05);
+      }
+      this.stopLoop();
+      this.scheduleSuspendAfterFade();
     }
     this.emit();
   }
@@ -1548,11 +1593,13 @@ class FactionMusicEngine {
     if (this.ctx && this.warmthFilter) {
       this.warmthFilter.frequency.setTargetAtTime(this.targetWarmthHz(), this.ctx.currentTime, 0.04);
     }
-    if (this.settings.enabled) {
+    if (this.isActivelyAudible()) {
+      this.cancelPendingSuspend();
       if (this.ensureAudioContext() && this.ctx && this.masterGain) {
         const kickOff = () => {
-          if (!this.settings.enabled || !this.ctx || !this.masterGain) return;
-          this.masterGain.gain.setValueAtTime(this.targetMasterGain(), this.ctx.currentTime);
+          if (!this.isActivelyAudible() || !this.ctx || !this.masterGain) return;
+          this.masterGain.gain.cancelScheduledValues(this.ctx.currentTime);
+          this.masterGain.gain.setTargetAtTime(this.targetMasterGain(), this.ctx.currentTime, 0.03);
           this.startLoop();
         };
         if (this.ctx.state === 'suspended') {
@@ -1570,11 +1617,13 @@ class FactionMusicEngine {
     this.settings.faction = faction;
     if (changed) this.stepIndex = 0;
 
-    if (this.settings.enabled) {
+    if (this.isActivelyAudible()) {
+      this.cancelPendingSuspend();
       if (this.ensureAudioContext() && this.ctx && this.masterGain) {
         const kickOff = () => {
-          if (!this.settings.enabled || !this.ctx || !this.masterGain) return;
-          this.masterGain.gain.setValueAtTime(this.targetMasterGain(), this.ctx.currentTime);
+          if (!this.isActivelyAudible() || !this.ctx || !this.masterGain) return;
+          this.masterGain.gain.cancelScheduledValues(this.ctx.currentTime);
+          this.masterGain.gain.setTargetAtTime(this.targetMasterGain(), this.ctx.currentTime, 0.03);
           if (changed || this.schedulerId === null) this.startLoop();
         };
         if (this.ctx.state === 'suspended') {
@@ -1588,6 +1637,7 @@ class FactionMusicEngine {
   }
 
   public dispose(): void {
+    this.cancelPendingSuspend();
     this.stopLoop();
     this.stringCache.clear();
     if (this.ctx) {
