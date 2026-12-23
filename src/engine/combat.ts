@@ -1,3 +1,4 @@
+import { ARTIFACTS } from './data/artifacts';
 import { getHeroSpecialty } from './data/factions';
 import { SPELLS } from './data/spells';
 import { UNITS } from './data/units';
@@ -24,6 +25,50 @@ import {
 
 export const HEX_COLS = 11;
 export const HEX_ROWS = 9;
+
+function collectHeroArtifacts(hero: Hero): string[] {
+  const items: string[] = [];
+  for (const artId of Object.values(hero.artifacts)) {
+    if (artId && ARTIFACTS[artId]) items.push(artId);
+  }
+  for (const artId of hero.backpack) {
+    if (artId && ARTIFACTS[artId]) items.push(artId);
+  }
+  return items;
+}
+
+function awardArtifactsToHero(hero: Hero, artifactIds: string[]): void {
+  for (const artId of artifactIds) {
+    const def = ARTIFACTS[artId];
+    if (!def) continue;
+    hero.backpack.push(artId);
+    // Auto-equip only into an empty slot so existing equipped gear is never silently displaced
+    if (!hero.artifacts[def.slot]) {
+      equipArtifact(hero, artId);
+    }
+  }
+}
+
+function computeLootedArtifacts(state: GameState, ctx: CombatContext, winner: CombatSide): string[] {
+  const attackerHero = state.heroes.find((h) => h.id === ctx.attackerHeroId) ?? null;
+  const defenderHero = ctx.defenderHeroId
+    ? state.heroes.find((h) => h.id === ctx.defenderHeroId) ?? null
+    : null;
+  const defenderObj = ctx.defenderObjectId
+    ? state.objects.find((o) => o.id === ctx.defenderObjectId) ?? null
+    : null;
+
+  const looted: string[] = [];
+  if (winner === 'attacker') {
+    if (defenderHero) looted.push(...collectHeroArtifacts(defenderHero));
+    if (defenderObj?.type === 'vault' && defenderObj.vaultArtifactId && ARTIFACTS[defenderObj.vaultArtifactId]) {
+      looted.push(defenderObj.vaultArtifactId);
+    }
+  } else if (defenderHero && attackerHero) {
+    looted.push(...collectHeroArtifacts(attackerHero));
+  }
+  return looted;
+}
 
 // ================= HEX GRID MATH (odd-r offset) =================
 
@@ -891,6 +936,8 @@ export function checkCombatFinished(state: GameState, combat: CombatState): bool
     if (combat.context.defenderHeroId) xpGained += 500;
   }
 
+  const lootedArtifacts = computeLootedArtifacts(state, combat.context, winner);
+
   combat.result = {
     winner,
     xpGained: winner === 'attacker' ? Math.max(50, xpGained) : 0,
@@ -901,6 +948,7 @@ export function checkCombatFinished(state: GameState, combat: CombatState): bool
     canReplayManually: false,
     capturedTownId: winner === 'attacker' ? combat.context.defenderTownId : null,
     defeatedHeroId: winner === 'attacker' ? combat.context.defenderHeroId : combat.context.attackerHeroId,
+    lootedArtifacts,
   };
   return true;
 }
@@ -1682,6 +1730,8 @@ export function runAutoCombat(state: GameState, combat: CombatState, allowReplay
       defenderLosses: [],
       wasAutoResolved: true,
       canReplayManually: allowReplay,
+      defeatedHeroId: combat.context.attackerHeroId,
+      lootedArtifacts: computeLootedArtifacts(state, combat.context, 'defender'),
     };
   } else if (combat.result) {
     combat.result.wasAutoResolved = true;
@@ -1839,8 +1889,7 @@ export function applyCombatOutcomeToGame(state: GameState, combat: CombatState):
         const vGold = defenderObj.vaultGold ?? 6000;
         attackerPlayer.resources.gold += vGold;
         if (defenderObj.vaultArtifactId) {
-          attackerHero.backpack.push(defenderObj.vaultArtifactId);
-          equipArtifact(attackerHero, defenderObj.vaultArtifactId);
+          awardArtifactsToHero(attackerHero, [defenderObj.vaultArtifactId]);
         }
         defenderObj.consumed = true;
         state.tiles[defenderObj.y * state.width + defenderObj.x].objectId = undefined;
@@ -1876,23 +1925,20 @@ export function applyCombatOutcomeToGame(state: GameState, combat: CombatState):
       }
     }
 
-    // Defeated enemy hero: loot their artifacts & remove hero!
+    // Defeated enemy hero: loot all their artifacts (equipped + backpack) & remove hero!
     if (defenderHero) {
-      for (const artId of Object.values(defenderHero.artifacts)) {
-        if (artId) {
-          attackerHero.backpack.push(artId);
-          equipArtifact(attackerHero, artId);
-        }
-      }
-      for (const artId of defenderHero.backpack) {
-        attackerHero.backpack.push(artId);
-      }
+      const looted = collectHeroArtifacts(defenderHero);
+      awardArtifactsToHero(attackerHero, looted);
       if (defenderHero.inTownId) {
         const dt = state.towns.find((t) => t.id === defenderHero.inTownId);
         if (dt && dt.visitingHeroId === defenderHero.id) dt.visitingHeroId = null;
       }
       state.heroes = state.heroes.filter((h) => h.id !== defenderHero.id);
       addLog(state, `⚔️ ${attackerHero.name} vanquished ${defenderHero.name} in battle!`, 'combat');
+      if (looted.length > 0) {
+        const names = looted.map((id) => ARTIFACTS[id]?.name ?? id).join(', ');
+        addLog(state, `🎁 ${attackerHero.name} captured ${names} from ${defenderHero.name}!`, 'loot');
+      }
     }
 
     // Capture town if defending town
@@ -1919,10 +1965,13 @@ export function applyCombatOutcomeToGame(state: GameState, combat: CombatState):
         const at = state.towns.find((t) => t.id === attackerHero.inTownId);
         if (at && at.visitingHeroId === attackerHero.id) at.visitingHeroId = null;
       }
-      // Transfer artifacts to victorious defender hero if any
+      // Transfer all artifacts (equipped + backpack) to victorious defender hero if any
       if (defenderHero) {
-        for (const artId of Object.values(attackerHero.artifacts)) {
-          if (artId) defenderHero.backpack.push(artId);
+        const looted = collectHeroArtifacts(attackerHero);
+        awardArtifactsToHero(defenderHero, looted);
+        if (looted.length > 0) {
+          const names = looted.map((id) => ARTIFACTS[id]?.name ?? id).join(', ');
+          addLog(state, `🎁 ${defenderHero.name} captured ${names} from ${attackerHero.name}!`, 'loot');
         }
         // Sync surviving defender hero army
         const defSurv: (UnitStack | null)[] = [null, null, null, null, null, null, null];

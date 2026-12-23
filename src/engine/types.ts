@@ -519,6 +519,7 @@ export interface CombatResult {
   canReplayManually: boolean;
   capturedTownId?: string | null;
   defeatedHeroId?: string | null;
+  lootedArtifacts?: string[];
   fledSide?: CombatSide;
   surrenderGoldPaid?: number;
 }

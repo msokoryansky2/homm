@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { ARTIFACTS } from '../engine/data/artifacts';
 import { SPELLS } from '../engine/data/spells';
 import { UNITS } from '../engine/data/units';
 import {
@@ -2195,6 +2196,84 @@ export const CombatView: React.FC<CombatViewProps> = ({
                 )}
               </div>
             </div>
+
+            {!meleeActions && combat.result.lootedArtifacts && combat.result.lootedArtifacts.length > 0 && (
+              <div
+                style={{
+                  background:
+                    combat.result.winner === humanSide
+                      ? 'rgba(146, 98, 22, 0.14)'
+                      : 'rgba(153, 27, 27, 0.12)',
+                  border:
+                    combat.result.winner === humanSide
+                      ? '1px solid rgba(146, 98, 22, 0.4)'
+                      : '1px solid rgba(153, 27, 27, 0.35)',
+                  padding: '9px 11px',
+                  borderRadius: 6,
+                  textAlign: 'left',
+                  marginBottom: 16,
+                }}
+              >
+                <div
+                  className="font-heading"
+                  style={{
+                    fontSize: 13,
+                    fontWeight: 700,
+                    marginBottom: 6,
+                    color: combat.result.winner === humanSide ? '#6b3e0d' : '#991b1b',
+                  }}
+                >
+                  {combat.result.winner === humanSide
+                    ? `Artifacts Captured (${combat.result.lootedArtifacts.length})`
+                    : `Artifacts Lost to Enemy (${combat.result.lootedArtifacts.length})`}
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                  {combat.result.lootedArtifacts.map((artId, idx) => {
+                    const art = ARTIFACTS[artId];
+                    if (!art) return null;
+                    return (
+                      <DelayedTooltip
+                        key={`${artId}-${idx}`}
+                        content={
+                          <div>
+                            <div className="font-heading" style={{ color: '#fde047', fontWeight: 700 }}>
+                              {art.name}
+                            </div>
+                            <div style={{ fontSize: 13, color: '#cbd5e1', textTransform: 'capitalize' }}>
+                              {art.rarity} · {art.slot}
+                            </div>
+                            <div style={{ marginTop: 4 }}>{art.description}</div>
+                          </div>
+                        }
+                      >
+                        <div
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 6,
+                            padding: '4px 8px',
+                            borderRadius: 5,
+                            background: 'rgba(30, 20, 10, 0.1)',
+                            border: '1px solid rgba(107, 62, 13, 0.3)',
+                            fontSize: 13,
+                          }}
+                        >
+                          <img
+                            src={art.sprite}
+                            alt={art.name}
+                            style={{ width: 24, height: 24, objectFit: 'contain', flexShrink: 0 }}
+                          />
+                          <span>
+                            <strong>{art.name}</strong>{' '}
+                            <span style={{ opacity: 0.8 }}>({art.description})</span>
+                          </span>
+                        </div>
+                      </DelayedTooltip>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             <div style={{ display: 'flex', justifyContent: 'center', gap: 10, flexWrap: 'wrap' }}>
               {meleeActions ? (
