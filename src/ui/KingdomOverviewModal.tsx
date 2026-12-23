@@ -8,6 +8,7 @@ import {
   RESOURCE_META,
   RESOURCE_TYPES,
 } from '../engine/helpers';
+import { getDisplayMovement } from '../engine/pathfinding';
 import { isTownMaxedOut } from '../engine/town';
 import { ArtifactSlot, GameState, Hero, Town } from '../engine/types';
 import { DelayedTooltip, UnitTooltipContent } from './DelayedTooltip';
@@ -341,7 +342,7 @@ export const KingdomOverviewModal: React.FC<KingdomOverviewModalProps> = ({
                                 {visitingHero.name}
                               </div>
                               <div style={{ fontSize: 13, color: '#c8b896' }}>
-                                Lv.{visitingHero.level} · {Math.floor(visitingHero.movement)}mp
+                                Lv.{visitingHero.level} · {getDisplayMovement(visitingHero.movement)}mp
                               </div>
                             </div>
                           </div>
@@ -440,7 +441,7 @@ export const KingdomOverviewModal: React.FC<KingdomOverviewModalProps> = ({
                           </div>
                           <div style={{ fontSize: 13, marginTop: 2, display: 'flex', gap: 9, flexWrap: 'wrap' }}>
                             <span style={{ color: '#86efac', fontWeight: 600 }}>
-                              {Math.floor(hero.movement)}/{eff.maxMovement} mp
+                              {getDisplayMovement(hero.movement)}/{eff.maxMovement} mp
                             </span>
                             <span style={{ color: '#7dd3fc' }}>
                               {hero.mana}/{eff.maxMana} mana

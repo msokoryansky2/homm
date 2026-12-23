@@ -13,7 +13,7 @@ import { equipArtifact, getHeroEffectiveStats, optimizeHeroArtifacts, unequipArt
 import { generateNewGame } from './engine/mapgen';
 import { buildMeleeCombatSession, createDefaultMeleeConfig, MeleeConfig } from './engine/melee';
 import { musicEngine } from './engine/music';
-import { findAdventurePath, PathStep } from './engine/pathfinding';
+import { annotatePathDays, findAdventurePath, PathStep } from './engine/pathfinding';
 import {
   autosaveGame,
   deleteSaveSlot,
@@ -207,24 +207,26 @@ export function App() {
       if (startHero && finalDest) {
         startHero.plannedTarget = { x: finalDest.x, y: finalDest.y };
       }
-      let stepIdx = 0;
 
       const runNextStep = () => {
         if (moveCancelRef.current || remaining.length === 0) {
           setIsHeroMoving(false);
+          const curHero = working.heroes.find((h) => h.id === heroId);
           if (remaining.length === 0) {
-            const doneHero = working.heroes.find((h) => h.id === heroId);
-            if (doneHero) doneHero.plannedTarget = null;
+            if (curHero) curHero.plannedTarget = null;
             setGame(working);
+            setPlannedPath([]);
+          } else {
+            setPlannedPath(
+              curHero ? annotatePathDays(remaining, curHero.movement, curHero.maxMovement) : remaining
+            );
           }
-          setPlannedPath(remaining);
           return;
         }
 
         const nextStep = remaining[0];
         const nextState = cloneState(working);
-        const res = moveHeroAlongPath(nextState, heroId, [nextStep], stepIdx === 0);
-        stepIdx += 1;
+        const res = moveHeroAlongPath(nextState, heroId, [nextStep], true);
 
         const movedHero = nextState.heroes.find((h) => h.id === heroId);
         if (movedHero) jumpCamera(movedHero.x, movedHero.y);
@@ -258,7 +260,9 @@ export function App() {
         if (res.movedSteps === 0) {
           // Out of movement for today — keep hero.plannedTarget & remaining path highlighted for tomorrow!
           setGame(nextState);
-          setPlannedPath(remaining);
+          setPlannedPath(
+            movedHero ? annotatePathDays(remaining, movedHero.movement, movedHero.maxMovement) : remaining
+          );
           setIsHeroMoving(false);
           return;
         }
@@ -272,6 +276,9 @@ export function App() {
           setPlannedPath([]);
           setIsHeroMoving(false);
           return;
+        }
+        if (movedHero) {
+          remaining = annotatePathDays(remaining, movedHero.movement, movedHero.maxMovement);
         }
         setGame(nextState);
         setPlannedPath(remaining);

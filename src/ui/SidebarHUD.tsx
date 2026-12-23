@@ -3,6 +3,7 @@ import { FACTIONS } from '../engine/data/factions';
 import { SPELLS } from '../engine/data/spells';
 import { UNITS } from '../engine/data/units';
 import { getHeroEffectiveStats, getPlayerDailyIncome, RESOURCE_META, RESOURCE_TYPES } from '../engine/helpers';
+import { getDisplayMovement } from '../engine/pathfinding';
 import { isTownMaxedOut } from '../engine/town';
 import { GameState } from '../engine/types';
 import { DelayedTooltip, UnitTooltipContent } from './DelayedTooltip';
@@ -408,13 +409,13 @@ export const SidebarHUD: React.FC<SidebarHUDProps> = ({
                 <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 3 }}>
                   <span>Move</span>
                   <strong>
-                    {Math.floor(selectedHero.movement)}/{eff.maxMovement}
+                    {getDisplayMovement(selectedHero.movement)}/{eff.maxMovement}
                   </strong>
                 </div>
                 <div style={{ height: 7, background: '#111', borderRadius: 4, overflow: 'hidden' }}>
                   <div
                     style={{
-                      width: `${Math.min(100, (selectedHero.movement / eff.maxMovement) * 100)}%`,
+                      width: `${getDisplayMovement(selectedHero.movement) === 0 ? 0 : Math.min(100, (selectedHero.movement / eff.maxMovement) * 100)}%`,
                       height: '100%',
                       background: '#4ade80',
                     }}
@@ -509,7 +510,7 @@ export const SidebarHUD: React.FC<SidebarHUDProps> = ({
                 color: h.id === state.selectedHeroId ? '#1f1307' : '#86efac',
               }}
             >
-              {Math.floor(h.movement)}mp
+              {getDisplayMovement(h.movement)}mp
             </span>
           </button>
         ))}

@@ -433,8 +433,30 @@ body,
   background: #0d0906;
   z-index: 45;
   display: grid;
-  grid-template-rows: 56px 1fr 252px;
+  grid-template-rows: 56px minmax(0, 1fr) clamp(260px, 28vh, 304px);
   overflow: hidden;
+}
+
+.town-command-deck {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(320px, 38%, 510px);
+  gap: 16px;
+  padding: 10px 16px;
+  background: linear-gradient(180deg, #271b13 0%, #150e09 100%);
+  border-top: 3px ridge #b58932;
+  overflow: hidden;
+  min-height: 0;
+}
+
+.town-army-panel {
+  border-left: 1.5px solid rgba(181, 137, 50, 0.4);
+  padding-left: 14px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
+  min-height: 0;
+  overflow-y: auto;
 }
 
 .town-panorama {
@@ -465,12 +487,13 @@ body,
 
 .town-building-sprite {
   position: absolute;
-  transform: translate(-50%, -100%);
+  transform: translateX(-50%);
+  transform-origin: 50% 100%;
   background: transparent;
   border: none;
   padding: 0;
   cursor: pointer;
-  transition: filter 0.16s ease, transform 0.16s ease;
+  transition: filter 0.16s ease;
 }
 
 .town-building-sprite img {
@@ -495,17 +518,17 @@ body,
 @keyframes townBuildReveal {
   0% {
     opacity: 0;
-    transform: translate(-50%, -88%) scale(0.9);
+    transform: translateX(-50%) translateY(10px) scale(0.92);
     filter: brightness(2.2) drop-shadow(0 0 24px rgba(253, 224, 71, 0.95));
   }
   45% {
     opacity: 1;
-    transform: translate(-50%, -102%) scale(1.03);
+    transform: translateX(-50%) translateY(-3px) scale(1.03);
     filter: brightness(1.45) drop-shadow(0 0 18px rgba(253, 224, 71, 0.8));
   }
   100% {
     opacity: 1;
-    transform: translate(-50%, -100%) scale(1);
+    transform: translateX(-50%) translateY(0) scale(1);
     filter: brightness(1);
   }
 }

@@ -11,7 +11,7 @@ import {
   getPlayerDailyIncome,
 } from './helpers';
 import { WEEK_FLAVORS, revealFogAround } from './mapgen';
-import { PathStep } from './pathfinding';
+import { LAST_STEP_GRACE_MP, PathStep } from './pathfinding';
 import { applyWeeklyTownGrowth, teachTownSpellsToHero } from './town';
 import { CombatContext, GameState, Hero, MapObject, ResourceType, TerrainType, Town } from './types';
 
@@ -133,8 +133,8 @@ export function moveHeroAlongPath(
   let movedSteps = 0;
   for (const step of path) {
     if (hero.movement + 0.001 < step.cost) {
-      // Allow moving at least 1 tile if hero started with >= 0.5mp left
-      if (allowLastStepGrace && movedSteps === 0 && hero.movement >= 0.5) {
+      // Last-step grace: hero with >= 0.5mp left can finish one final step today (spending all remaining mp)
+      if (allowLastStepGrace && hero.movement >= LAST_STEP_GRACE_MP - 0.001) {
         hero.movement = 0;
       } else {
         break;

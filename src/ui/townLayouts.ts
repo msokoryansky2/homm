@@ -22,6 +22,12 @@ export function getTownBuildingSprite(faction: FactionId, buildingId: BuildingId
   return `./assets/towns/${faction}/${buildingId}.png`;
 }
 
+export function getFactionBuildingSprites(faction: FactionId): string[] {
+  return (Object.keys(TOWN_BUILDING_LAYOUTS[faction]) as BuildingId[]).map((id) =>
+    getTownBuildingSprite(faction, id)
+  );
+}
+
 /**
  * Hand-tuned architectural placement coordinates on each faction's 1280x720 empty landscape.
  * Buildings anchor by bottom-center (x, y) and depth-sort automatically by y so foreground

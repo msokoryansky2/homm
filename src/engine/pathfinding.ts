@@ -8,6 +8,45 @@ export interface PathStep {
   dayIndex: number; // 0 = reachable today, 1 = tomorrow, 2+ = later
 }
 
+export const LAST_STEP_GRACE_MP = 0.5;
+
+export function getDisplayMovement(movement: number): number {
+  return movement >= LAST_STEP_GRACE_MP - 0.001 ? Math.max(1, Math.floor(movement)) : 0;
+}
+
+export function annotatePathDays(
+  rawSteps: Array<{ x: number; y: number; cost: number }>,
+  currentMovement: number,
+  maxMovement: number
+): PathStep[] {
+  const steps: PathStep[] = [];
+  let cum = 0;
+  let remMove = currentMovement;
+  let dayIdx = 0;
+  for (const s of rawSteps) {
+    cum += s.cost;
+    if (s.cost > remMove + 0.001) {
+      if (remMove >= LAST_STEP_GRACE_MP - 0.001) {
+        // Last-step grace: hero with >= 0.5mp left can finish one final step today (spending all remaining mp)
+        remMove = 0;
+      } else {
+        dayIdx += 1;
+        remMove = Math.max(0, Number((maxMovement - s.cost).toFixed(2)));
+      }
+    } else {
+      remMove = Math.max(0, Number((remMove - s.cost).toFixed(2)));
+    }
+    steps.push({
+      x: s.x,
+      y: s.y,
+      cost: s.cost,
+      cumulativeCost: cum,
+      dayIndex: dayIdx,
+    });
+  }
+  return steps;
+}
+
 export function getTileMoveCost(terrain: TerrainType, hero: Hero, diagonal: boolean): number {
   let base = 1.0;
   if (terrain === 'road') base = 0.5;
@@ -184,41 +223,22 @@ export function findAdventurePath(
   while (heap.length > 0) {
     const curr = popMin();
     if (curr === destIdx) {
-      // Reconstruct path
+      // Reconstruct path using exact tile move costs (avoiding Float32 subtraction drift)
       const rawSteps: Array<{ x: number; y: number; cost: number }> = [];
       let cur = destIdx;
       while (cur !== startIdx) {
         const prev = cameFrom[cur];
         const cx = cur % w;
         const cy = (cur - cx) / w;
-        const stepCost = gScore[cur] - gScore[prev];
+        const px = prev % w;
+        const py = (prev - px) / w;
+        const stepCost = getTileMoveCost(state.tiles[cur].terrain, hero, cx !== px && cy !== py);
         rawSteps.push({ x: cx, y: cy, cost: stepCost });
         cur = prev;
       }
       rawSteps.reverse();
 
-      // Annotate day indices
-      const steps: PathStep[] = [];
-      let cum = 0;
-      let remMove = hero.movement;
-      let dayIdx = 0;
-      for (const s of rawSteps) {
-        cum += s.cost;
-        if (s.cost > remMove + 0.001) {
-          dayIdx += 1;
-          remMove = Math.max(hero.maxMovement - s.cost, 0);
-        } else {
-          remMove -= s.cost;
-        }
-        steps.push({
-          x: s.x,
-          y: s.y,
-          cost: s.cost,
-          cumulativeCost: cum,
-          dayIndex: dayIdx,
-        });
-      }
-      return steps;
+      return annotatePathDays(rawSteps, hero.movement, hero.maxMovement);
     }
 
     closed[curr] = 1;

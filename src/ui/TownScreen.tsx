@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { FACTIONS, getTownBuildings } from '../engine/data/factions';
 import { SPELLS } from '../engine/data/spells';
 import {
@@ -22,7 +22,12 @@ import {
 } from '../engine/town';
 import { BuildingId, GameState, ResourceType, Town } from '../engine/types';
 import { DelayedTooltip, UnitTooltipContent } from './DelayedTooltip';
-import { getVisibleTownBuildings, TOWN_EMPTY_BACKDROPS } from './townLayouts';
+import { getCachedImage } from './imageCache';
+import {
+  getFactionBuildingSprites,
+  getVisibleTownBuildings,
+  TOWN_EMPTY_BACKDROPS,
+} from './townLayouts';
 
 interface TownScreenProps {
   state: GameState;
@@ -81,8 +86,17 @@ export const TownScreen: React.FC<TownScreenProps> = ({
   const [sellRes, setSellRes] = useState<ResourceType>('gold');
   const [buyRes, setBuyRes] = useState<ResourceType>('wood');
   const [justBuiltId, setJustBuiltId] = useState<BuildingId | null>(null);
+  const [loadedSprites, setLoadedSprites] = useState<Record<string, true>>({});
   const panoramaRef = useRef<HTMLDivElement | null>(null);
   const [stageScale, setStageScale] = useState(1);
+
+  // Preload all building sprites for the current town faction so newly built structures appear immediately
+  useEffect(() => {
+    if (!town) return;
+    for (const src of getFactionBuildingSprites(town.faction)) {
+      getCachedImage(src);
+    }
+  }, [town?.faction]);
 
   // If switching to a town that lacks the currently open building tab, fall back to Recruit
   useEffect(() => {
@@ -116,7 +130,7 @@ export const TownScreen: React.FC<TownScreenProps> = ({
     return () => window.removeEventListener('keydown', onKey);
   });
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = panoramaRef.current;
     if (!el) return;
     const updateScale = () => {
@@ -135,7 +149,7 @@ export const TownScreen: React.FC<TownScreenProps> = ({
     setJustBuiltId(bid);
     window.setTimeout(() => {
       setJustBuiltId((cur) => (cur === bid ? null : cur));
-    }, 1050);
+    }, 1800);
   };
 
   const handleUpgradeDwelling = (tier: 1 | 2 | 3 | 4 | 5 | 6) => {
@@ -144,7 +158,7 @@ export const TownScreen: React.FC<TownScreenProps> = ({
     setJustBuiltId(dwId);
     window.setTimeout(() => {
       setJustBuiltId((cur) => (cur === dwId ? null : cur));
-    }, 1050);
+    }, 1800);
   };
 
   if (!town) return null;
@@ -339,6 +353,7 @@ export const TownScreen: React.FC<TownScreenProps> = ({
             const dwUnit = b.dwellingTier ? UNITS[unitIds[b.dwellingTier - 1]] : null;
             const avail = dwUnit ? town.availableUnits[dwUnit.id] ?? 0 : 0;
             const isJustBuilt = justBuiltId === id;
+            const isSpriteReady = Boolean(loadedSprites[sprite] || getCachedImage(sprite));
 
             return (
               <DelayedTooltip
@@ -358,12 +373,18 @@ export const TownScreen: React.FC<TownScreenProps> = ({
                 }
               >
                 <button
-                  className={`town-building-sprite ${isJustBuilt ? 'just-built' : ''}`}
+                  className={`town-building-sprite ${isJustBuilt && isSpriteReady ? 'just-built' : ''}`}
                   style={{
                     left: placement.x,
-                    top: placement.y,
+                    bottom: 720 - placement.y,
                     width: placement.width,
                     zIndex: Math.round(placement.y) + (placement.zOffset ?? 0),
+                    opacity: isSpriteReady ? undefined : 0,
+                  }}
+                  onAnimationEnd={() => {
+                    if (isJustBuilt) {
+                      setJustBuiltId((cur) => (cur === id ? null : cur));
+                    }
                   }}
                   onClick={() => {
                     if (b.dwellingTier) setTab('recruit');
@@ -377,6 +398,11 @@ export const TownScreen: React.FC<TownScreenProps> = ({
                     src={sprite}
                     alt={displayName}
                     draggable={false}
+                    onLoad={() => {
+                      if (!loadedSprites[sprite]) {
+                        setLoadedSprites((prev) => (prev[sprite] ? prev : { ...prev, [sprite]: true }));
+                      }
+                    }}
                     style={
                       dwLv > 0
                         ? {
@@ -472,19 +498,9 @@ export const TownScreen: React.FC<TownScreenProps> = ({
       </div>
 
       {/* Bottom Command Deck: Clean Split Layout (no nested box-in-box borders) */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: '1.6fr 1fr',
-          gap: 16,
-          padding: '10px 16px',
-          background: 'linear-gradient(180deg, #271b13 0%, #150e09 100%)',
-          borderTop: '3px ridge #b58932',
-          overflow: 'hidden',
-        }}
-      >
+      <div className="town-command-deck">
         {/* Left: Active Tab Content */}
-        <div className="custom-scroll" style={{ overflowY: 'auto', paddingRight: 6 }}>
+        <div className="custom-scroll" style={{ overflowY: 'auto', minHeight: 0, paddingRight: 6 }}>
           {tab === 'recruit' && (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(235px, 1fr))', gap: 10 }}>
               {unitIds.map((uId, idx) => {
@@ -1034,16 +1050,7 @@ export const TownScreen: React.FC<TownScreenProps> = ({
         </div>
 
         {/* Right: Garrison & Visiting Hero Army Exchange — clean borderless divider */}
-        <div
-          style={{
-            borderLeft: '1.5px solid rgba(181, 137, 50, 0.4)',
-            paddingLeft: 14,
-            display: 'flex',
-            flexDirection: 'column',
-            justifyContent: 'space-between',
-            gap: 8,
-          }}
-        >
+        <div className="town-army-panel custom-scroll">
           <div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 5 }}>
               <span className="font-heading" style={{ fontSize: 15, color: '#fde047', fontWeight: 700 }}>

@@ -4,6 +4,7 @@ import { FACTIONS, getHeroSpecialty } from '../engine/data/factions';
 import { SECONDARY_SKILLS, SKILL_RANK_NAMES } from '../engine/data/skills';
 import { UNITS } from '../engine/data/units';
 import { canOptimizeHeroArtifacts, getHeroEffectiveStats, xpForLevel } from '../engine/helpers';
+import { getDisplayMovement } from '../engine/pathfinding';
 import { ArtifactSlot, Hero, SecondarySkillId } from '../engine/types';
 import { DelayedTooltip, UnitTooltipContent } from './DelayedTooltip';
 
@@ -257,13 +258,13 @@ export const HeroModal: React.FC<HeroModalProps> = ({
                   <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 3 }}>
                     <span style={{ color: '#cbb793' }}>Move</span>
                     <strong style={{ color: '#86efac' }}>
-                      {Math.floor(hero.movement)}/{eff.maxMovement}
+                      {getDisplayMovement(hero.movement)}/{eff.maxMovement}
                     </strong>
                   </div>
                   <div style={{ height: 8, background: '#0e0a07', borderRadius: 4, overflow: 'hidden' }}>
                     <div
                       style={{
-                        width: `${Math.min(100, (hero.movement / eff.maxMovement) * 100)}%`,
+                        width: `${getDisplayMovement(hero.movement) === 0 ? 0 : Math.min(100, (hero.movement / eff.maxMovement) * 100)}%`,
                         height: '100%',
                         background: '#4ade80',
                       }}
