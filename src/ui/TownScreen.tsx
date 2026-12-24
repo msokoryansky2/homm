@@ -341,7 +341,7 @@ export const TownScreen: React.FC<TownScreenProps> = ({
             transform: `translate(-50%, -53%) scale(${stageScale})`,
           }}
         >
-          <img className="backdrop" src={emptyBackdrop} alt={town.name} draggable={false} />
+          <img className="backdrop" src={emptyBackdrop} alt={town.name} draggable={false} decoding="sync" />
 
           {/* Constructed Buildings (2.5D depth-sorted by bottom Y, auto-upgraded, clickable!) */}
           {visibleBuildings.map(({ id, placement, sprite }) => {
@@ -398,6 +398,7 @@ export const TownScreen: React.FC<TownScreenProps> = ({
                     src={sprite}
                     alt={displayName}
                     draggable={false}
+                    decoding="sync"
                     onLoad={() => {
                       if (!loadedSprites[sprite]) {
                         setLoadedSprites((prev) => (prev[sprite] ? prev : { ...prev, [sprite]: true }));

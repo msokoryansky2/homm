@@ -1,5 +1,7 @@
 import { ALL_ARTIFACT_IDS, ARTIFACTS } from '../engine/data/artifacts';
+import { FACTION_LIST } from '../engine/data/factions';
 import { ALL_UNIT_IDS, UNITS } from '../engine/data/units';
+import { getFactionBuildingSprites } from './townLayouts';
 
 const cache = new Map<string, HTMLImageElement>();
 const listeners = new Set<() => void>();
@@ -10,6 +12,7 @@ export function getCachedImage(src: string): HTMLImageElement | null {
     img = new Image();
     img.src = src;
     img.onload = () => {
+      img?.decode?.().catch(() => {});
       for (const fn of listeners) fn();
     };
     cache.set(src, img);
@@ -90,6 +93,7 @@ export function preloadCoreAssets(): void {
     './assets/terrain/mountain.jpg',
     ...ALL_UNIT_IDS.map((id) => UNITS[id].sprite),
     ...ALL_ARTIFACT_IDS.map((id) => ARTIFACTS[id].sprite),
+    ...FACTION_LIST.flatMap((f) => getFactionBuildingSprites(f)),
   ];
   for (const p of paths) getCachedImage(p);
 }
