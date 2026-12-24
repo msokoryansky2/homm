@@ -9,7 +9,6 @@ import { listRecentQuestConfigs, RecentQuestEntry, recordQuestConfig, SaveSlotMe
 import { DifficultyOption, FactionId, MapSizeOption, NewGameConfig, RichnessOption } from '../engine/types';
 import { DelayedTooltip } from './DelayedTooltip';
 import { MusicControl } from './MusicControl';
-import { OfflineStatusBadge } from './OfflineStatusBadge';
 import { TitleAnimatedBackdrop } from './TitleAnimatedBackdrop';
 
 interface TitleScreenProps {
@@ -125,9 +124,6 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
       <div style={{ position: 'absolute', top: 16, right: 20, zIndex: 5 }}>
         <MusicControl />
       </div>
-
-      {/* Discreet Lower-Left Offline / Install App Status */}
-      <OfflineStatusBadge />
 
       {/* Discreet Lower-Right Release Version Stamp */}
       <div
