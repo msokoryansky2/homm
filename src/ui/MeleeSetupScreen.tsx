@@ -92,7 +92,7 @@ export const MeleeSetupScreen: React.FC<MeleeSetupScreenProps> = ({
   onOpenCodex,
   onBack,
 }) => {
-  const { isMobile } = useMobileLayout();
+  const { isMobile, isCompactPhone } = useMobileLayout();
   const [preset, setPreset] = useState<MeleePowerPreset>('midgame');
   const [picker, setPicker] = useState<ActivePicker>(null);
 
@@ -862,7 +862,7 @@ export const MeleeSetupScreen: React.FC<MeleeSetupScreenProps> = ({
         inset: 0,
         zIndex: 45,
         display: 'grid',
-        gridTemplateRows: isMobile ? '48px 1fr 58px' : '58px auto 1fr 72px',
+        gridTemplateRows: isMobile ? '50px 1fr 58px' : '58px auto 1fr 72px',
         background: '#0d0906',
         overflow: 'hidden',
       }}
@@ -896,36 +896,79 @@ export const MeleeSetupScreen: React.FC<MeleeSetupScreenProps> = ({
           gap: isMobile ? 8 : 14,
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? 8 : 18, minWidth: 0 }}>
-          <h1 className="font-display" style={{ margin: 0, fontSize: isMobile ? 18 : 25, color: '#fde047', whiteSpace: 'nowrap' }}>
+        <div
+          style={{
+            display: 'flex',
+            flexDirection: isCompactPhone ? 'column' : 'row',
+            alignItems: isCompactPhone ? 'flex-start' : 'center',
+            justifyContent: 'center',
+            gap: isCompactPhone ? 1 : isMobile ? 10 : 18,
+            minWidth: 0,
+          }}
+        >
+          <h1
+            className="font-display"
+            style={{
+              margin: 0,
+              fontSize: isCompactPhone ? 17 : isMobile ? 18 : 25,
+              lineHeight: isCompactPhone ? 1.1 : undefined,
+              color: '#fde047',
+              whiteSpace: 'nowrap',
+            }}
+          >
             Melee Arena
           </h1>
 
-          {/* Live Power Balance Bar */}
-          {!isMobile && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 210 }}>
-            <span style={{ fontSize: 13, color: '#93c5fd', fontWeight: 700 }}>{playerPct}%</span>
+          {/* Live Power Balance Bar (full bar on desktop, compact percentage readout on mobile) */}
+          {isMobile ? (
             <div
+              aria-label={`Estimated battle odds: Your forces ${playerPct}%, Enemy forces ${100 - playerPct}%`}
               style={{
-                width: 140,
-                height: 10,
-                borderRadius: 5,
-                overflow: 'hidden',
-                background: '#991b1b',
-                border: '1px solid rgba(212, 166, 58, 0.6)',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 3,
+                fontSize: isCompactPhone ? 12 : 13,
+                fontWeight: 700,
+                lineHeight: 1.15,
+                whiteSpace: 'nowrap',
+                ...(isCompactPhone
+                  ? {}
+                  : {
+                      padding: '2px 8px',
+                      borderRadius: 5,
+                      background: 'rgba(12, 8, 5, 0.72)',
+                      border: '1px solid rgba(181, 137, 50, 0.45)',
+                    }),
               }}
             >
+              <span style={{ color: '#93c5fd' }}>{playerPct}%</span>
+              <span style={{ color: '#9c8663', fontWeight: 400 }}>/</span>
+              <span style={{ color: '#fca5a5' }}>{100 - playerPct}%</span>
+            </div>
+          ) : (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 210 }}>
+              <span style={{ fontSize: 13, color: '#93c5fd', fontWeight: 700 }}>{playerPct}%</span>
               <div
                 style={{
-                  width: `${playerPct}%`,
-                  height: '100%',
-                  background: 'linear-gradient(90deg, #2563eb, #60a5fa)',
-                  transition: 'width 180ms ease',
+                  width: 140,
+                  height: 10,
+                  borderRadius: 5,
+                  overflow: 'hidden',
+                  background: '#991b1b',
+                  border: '1px solid rgba(212, 166, 58, 0.6)',
                 }}
-              />
+              >
+                <div
+                  style={{
+                    width: `${playerPct}%`,
+                    height: '100%',
+                    background: 'linear-gradient(90deg, #2563eb, #60a5fa)',
+                    transition: 'width 180ms ease',
+                  }}
+                />
+              </div>
+              <span style={{ fontSize: 13, color: '#fca5a5', fontWeight: 700 }}>{100 - playerPct}%</span>
             </div>
-            <span style={{ fontSize: 13, color: '#fca5a5', fontWeight: 700 }}>{100 - playerPct}%</span>
-          </div>
           )}
         </div>
 
@@ -935,23 +978,23 @@ export const MeleeSetupScreen: React.FC<MeleeSetupScreenProps> = ({
             <button
               className="hmm-btn hmm-btn-sm"
               aria-label="Randomize All"
-              style={isMobile ? { padding: '5px 8px' } : { width: 162, whiteSpace: 'nowrap' }}
+              style={isMobile ? { width: 38, height: 36, padding: 0 } : { width: 162, height: 36, padding: '0 14px', whiteSpace: 'nowrap' }}
               onClick={handleRandomizeEverything}
             >
-              {isMobile ? <Shuffle size={15} /> : 'Randomize All'}
+              {isMobile ? <Shuffle size={17} /> : 'Randomize All'}
             </button>
           </DelayedTooltip>
           <button
             className="hmm-btn hmm-btn-sm"
             aria-label="Royal Codex"
-            style={isMobile ? { padding: '5px 8px' } : { width: 96, whiteSpace: 'nowrap' }}
+            style={isMobile ? { width: 38, height: 36, padding: 0 } : { width: 96, height: 36, padding: '0 14px', whiteSpace: 'nowrap' }}
             onClick={onOpenCodex}
           >
-            {isMobile ? <BookOpen size={15} /> : 'Codex'}
+            {isMobile ? <BookOpen size={17} /> : 'Codex'}
           </button>
           <button
             className="hmm-btn hmm-btn-sm"
-            style={isMobile ? { padding: '5px 10px', fontSize: 13 } : { width: 96, whiteSpace: 'nowrap' }}
+            style={isMobile ? { height: 36, padding: '0 11px', fontSize: 14 } : { width: 96, height: 36, padding: '0 14px', whiteSpace: 'nowrap' }}
             onClick={onBack}
           >
             Back

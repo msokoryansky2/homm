@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { BookOpen, Crown, Footprints, Home, Hourglass, Map as MapIcon, Users, X } from 'lucide-react';
+import { BookOpen, Crown, Footprints, Home, Hourglass, Map as MapIcon, Save, Users, X } from 'lucide-react';
 import { FACTIONS } from '../engine/data/factions';
 import { SPELLS } from '../engine/data/spells';
 import { UNITS } from '../engine/data/units';
@@ -23,8 +23,6 @@ interface SidebarHUDProps {
   onOpenSpellbook: () => void;
   onOpenExchange?: (otherHeroId: string) => void;
   adjacentAllyHero?: { id: string; name: string } | null;
-  onOpenSaveLoad: () => void;
-  onReturnToTitle: () => void;
   onEndTurn: () => void;
   onMovePlanned: () => void;
   hasPlannedPath: boolean;
@@ -33,11 +31,13 @@ interface SidebarHUDProps {
 
 export const ResourceTopBar: React.FC<{
   state: GameState;
+  onOpenSaveLoad: () => void;
   onOpenKingdomOverview: () => void;
   onOpenCodex: () => void;
   onReturnToTitle: () => void;
-}> = ({ state, onOpenKingdomOverview, onOpenCodex, onReturnToTitle }) => {
-  const { isMobile } = useMobileLayout();
+}> = ({ state, onOpenSaveLoad, onOpenKingdomOverview, onOpenCodex, onReturnToTitle }) => {
+  const { isMobile, viewportW } = useMobileLayout();
+  const compactActions = isMobile || viewportW < 1080;
   const human = state.players.find((p) => !p.isAI) ?? state.players[0];
   const income = getPlayerDailyIncome(state, human.id);
 
@@ -84,36 +84,40 @@ export const ResourceTopBar: React.FC<{
           </div>
         </DelayedTooltip>
         <MusicControl />
+        <DelayedTooltip content="Save or Load Game">
+          <button
+            className={`hmm-btn hmm-btn-sm ${compactActions ? 'topbar-icon-btn' : 'topbar-action-btn'}`}
+            aria-label="Save / Load Game"
+            onClick={onOpenSaveLoad}
+          >
+            {compactActions ? <Save size={17} /> : 'Save / Load'}
+          </button>
+        </DelayedTooltip>
         <DelayedTooltip content="Realm Overview — All Cities & Heroes (R)">
           <button
-            className="hmm-btn hmm-btn-sm topbar-action-btn"
+            className={`hmm-btn hmm-btn-sm ${compactActions ? 'topbar-icon-btn' : 'topbar-action-btn'}`}
             aria-label="Realm Overview"
             onClick={onOpenKingdomOverview}
           >
-            {isMobile ? <Crown size={16} /> : 'Realm'}
+            {compactActions ? <Crown size={17} /> : 'Realm'}
           </button>
         </DelayedTooltip>
         <DelayedTooltip content="Royal Codex & Bestiary (?)">
           <button
-            className="hmm-btn hmm-btn-sm topbar-action-btn"
+            className={`hmm-btn hmm-btn-sm ${compactActions ? 'topbar-icon-btn' : 'topbar-action-btn'}`}
             aria-label="Royal Codex"
             onClick={onOpenCodex}
           >
-            {isMobile ? <BookOpen size={16} /> : 'Codex'}
+            {compactActions ? <BookOpen size={17} /> : 'Codex'}
           </button>
         </DelayedTooltip>
         <DelayedTooltip content="Return to Title Screen">
           <button
-            className="hmm-btn hmm-btn-sm"
+            className="hmm-btn hmm-btn-sm topbar-icon-btn"
             aria-label="Return to Title Screen"
-            style={{
-              padding: isMobile ? '5px 8px' : '6px 9px',
-              minWidth: 34,
-              minHeight: 32,
-            }}
             onClick={onReturnToTitle}
           >
-            <Home size={16} />
+            <Home size={17} />
           </button>
         </DelayedTooltip>
       </div>
@@ -133,8 +137,6 @@ export const SidebarHUD: React.FC<SidebarHUDProps> = ({
   onOpenSpellbook,
   onOpenExchange,
   adjacentAllyHero,
-  onOpenSaveLoad,
-  onReturnToTitle,
   onEndTurn,
   onMovePlanned,
   hasPlannedPath,
@@ -679,7 +681,7 @@ export const SidebarHUD: React.FC<SidebarHUDProps> = ({
         })}
       </div>
 
-      {/* Pinned Bottom: Auto-Resolve Battles + Save / Load & Menu */}
+      {/* Pinned Bottom: Auto-Resolve Battles */}
       <div style={{ flexShrink: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
         <div className="sidebar-divider" />
         <DelayedTooltip content="Automatically resolve battles instead of playing them manually (you can still Replay Manually afterward)">
@@ -695,29 +697,6 @@ export const SidebarHUD: React.FC<SidebarHUDProps> = ({
             </span>
           </label>
         </DelayedTooltip>
-
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 7 }}>
-          <button
-            className="hmm-btn hmm-btn-sm"
-            style={{ width: '100%' }}
-            onClick={() => {
-              if (isMobile) setDrawerOpen(false);
-              onOpenSaveLoad();
-            }}
-          >
-            Save / Load
-          </button>
-          <button
-            className="hmm-btn hmm-btn-sm"
-            style={{ width: '100%' }}
-            onClick={() => {
-              if (isMobile) setDrawerOpen(false);
-              onReturnToTitle();
-            }}
-          >
-            Menu
-          </button>
-        </div>
       </div>
     </>
   );

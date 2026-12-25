@@ -25,7 +25,7 @@ export const TRAIT_LABELS: Record<UnitTrait, { name: string; desc: string }> = {
 };
 
 export const UNITS: Record<string, UnitDef> = {
-  // ================= VANGUARD =================
+  // ================= CROWN =================
   squire: {
     id: 'squire',
     name: 'Squire',
@@ -65,7 +65,7 @@ export const UNITS: Record<string, UnitDef> = {
     traits: ['ranged'],
     aiValue: 150,
     sprite: './assets/units/archer.png',
-    description: 'Disciplined archers supporting Vanguard infantry from afar.',
+    description: 'Disciplined archers supporting Crown infantry from afar.',
     upgradeLevel: 0,
     upgradesTo: 'ranger',
   },
@@ -131,7 +131,7 @@ export const UNITS: Record<string, UnitDef> = {
     traits: ['anti_charge'],
     aiValue: 355,
     sprite: './assets/units/veteran_pikeman.png',
-    description: 'Steel-plated veteran pikemen who anchor Vanguard formations.',
+    description: 'Steel-plated veteran pikemen who anchor Crown formations.',
     upgradeLevel: 1,
     baseUnitId: 'pikeman',
   },
@@ -153,7 +153,7 @@ export const UNITS: Record<string, UnitDef> = {
     traits: [],
     aiValue: 470,
     sprite: './assets/units/swordsman.png',
-    description: 'Plate-armored veteran swordsmen forming the iron core of Vanguard armies.',
+    description: 'Plate-armored veteran swordsmen forming the iron core of Crown armies.',
     upgradeLevel: 0,
     upgradesTo: 'master_swordsman',
   },
@@ -268,7 +268,7 @@ export const UNITS: Record<string, UnitDef> = {
     baseUnitId: 'paladin',
   },
 
-  // ================= WILDWOOD =================
+  // ================= VERDANT =================
   sprite: {
     id: 'sprite',
     name: 'Sprite',
@@ -465,7 +465,7 @@ export const UNITS: Record<string, UnitDef> = {
     upgradeLevel: 0,
   },
 
-  // ================= CINDERHOLD =================
+  // ================= CRUCIBLE =================
   centaur: {
     id: 'centaur',
     name: 'Centaur',
@@ -662,7 +662,7 @@ export const UNITS: Record<string, UnitDef> = {
     baseUnitId: 'green_dragon',
   },
 
-  // ================= DUSKVEIL =================
+  // ================= SHROUD =================
   skeleton: {
     id: 'skeleton',
     name: 'Skeleton',

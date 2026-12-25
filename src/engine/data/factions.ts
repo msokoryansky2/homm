@@ -3,7 +3,7 @@ import { BuildingDef, BuildingId, FactionDef, FactionId } from '../types';
 export const FACTIONS: Record<FactionId, FactionDef> = {
   knight: {
     id: 'knight',
-    name: 'Vanguard',
+    name: 'Crown',
     title: 'The Sunlit Bastion',
     color: '#2d6cdf',
     accentColor: '#f5c542',
@@ -153,7 +153,7 @@ export const FACTIONS: Record<FactionId, FactionDef> = {
   },
   sorceress: {
     id: 'sorceress',
-    name: 'Wildwood',
+    name: 'Verdant',
     title: 'The Emerald Glade',
     color: '#1f9d55',
     accentColor: '#8ef0b0',
@@ -303,7 +303,7 @@ export const FACTIONS: Record<FactionId, FactionDef> = {
   },
   warlock: {
     id: 'warlock',
-    name: 'Cinderhold',
+    name: 'Crucible',
     title: 'The Basalt Caldera',
     color: '#8b2fc9',
     accentColor: '#ff7b3b',
@@ -452,7 +452,7 @@ export const FACTIONS: Record<FactionId, FactionDef> = {
   },
   necromancer: {
     id: 'necromancer',
-    name: 'Duskveil',
+    name: 'Shroud',
     title: 'The Pale Ossuary',
     color: '#c92a2a',
     accentColor: '#3ee89e',

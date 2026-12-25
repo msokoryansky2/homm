@@ -989,7 +989,7 @@ export const EncyclopediaModal: React.FC<EncyclopediaModalProps> = ({ onClose })
                     }}
                     onClick={() => setSelectedFactionInfo(fid)}
                   >
-                    {isMobile && fid === 'necromancer' ? 'Necro' : FACTIONS[fid].name}
+                    {FACTIONS[fid].name}
                   </button>
                 ))}
               </div>

@@ -257,7 +257,16 @@ body,
 }
 
 .topbar-action-btn {
-  width: 96px;
+  height: 36px;
+  padding: 0 12px;
+  white-space: nowrap;
+}
+
+.topbar-icon-btn {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  flex-shrink: 0;
 }
 
 .resource-pill {
@@ -320,9 +329,9 @@ body,
     font-size: 12px;
   }
   .topbar-action-btn {
-    width: 82px;
-    padding-left: 8px;
-    padding-right: 8px;
+    height: 36px;
+    padding: 0 10px;
+    font-size: 14px;
   }
 }
 
@@ -344,9 +353,9 @@ body,
     padding: 3px 4px;
   }
   .topbar-action-btn {
-    width: 72px;
-    font-size: 14px;
-    padding: 6px 6px;
+    height: 36px;
+    font-size: 13.5px;
+    padding: 0 8px;
   }
 }
 
@@ -477,6 +486,34 @@ body,
     padding: max(16px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(26px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
     gap: 16px;
   }
+}
+
+.title-screen-pan {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  overflow: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.title-screen-pan::-webkit-scrollbar {
+  display: none;
+}
+
+.title-sticky-ui {
+  position: sticky;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+  overflow: hidden;
 }
 
 .title-vignette {
@@ -770,7 +807,6 @@ body,
 .init-card.active {
   border-color: #fde047;
   box-shadow: 0 0 12px rgba(253, 224, 71, 0.8);
-  transform: translateY(-2px);
 }
 
 .init-card.attacker {
@@ -1042,10 +1078,9 @@ body,
   }
 
   .topbar-action-btn {
-    width: auto !important;
-    padding: 5px 8px !important;
-    min-width: 34px;
-    min-height: 32px;
+    width: 36px;
+    height: 36px;
+    padding: 0;
   }
 
   .resource-pill {

@@ -6,7 +6,7 @@ import { UNITS } from '../engine/data/units';
 import { formatStackGroupPhrase } from '../engine/helpers';
 import { DelayedTooltip, UnitTooltipContent } from './DelayedTooltip';
 import { SaveSlotMeta } from '../engine/storage';
-import { GameState, Hero, PendingJoinOffer, SecondarySkillId, SkillLevel, SpellId } from '../engine/types';
+import { FactionId, GameState, Hero, PendingJoinOffer, SecondarySkillId, SkillLevel, SpellId } from '../engine/types';
 
 // ================= LEVEL-UP MODAL =================
 export const LevelUpModal: React.FC<{
@@ -399,7 +399,7 @@ export const SaveLoadModal: React.FC<{
                     {s.name}
                   </div>
                   <div style={{ fontSize: 12, color: '#c2b08e' }}>
-                    {s.playerName} ({s.faction}) • M{s.month} W{s.week} D{s.day} • Seed {s.seed}
+                    {s.playerName} ({FACTIONS[s.faction as FactionId]?.name ?? s.faction}) • M{s.month} W{s.week} D{s.day} • Seed {s.seed}
                   </div>
                 </div>
                 <div style={{ display: 'flex', gap: 6 }}>

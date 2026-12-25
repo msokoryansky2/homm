@@ -959,8 +959,14 @@ function drawFourPointStar(
   ctx.restore();
 }
 
-export const TitleAnimatedBackdrop: React.FC = () => {
+interface TitleAnimatedBackdropProps {
+  scrollContainerRef?: React.RefObject<HTMLDivElement | null>;
+}
+
+export const TitleAnimatedBackdrop: React.FC<TitleAnimatedBackdropProps> = ({ scrollContainerRef }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const scrollContainerRefLatest = useRef(scrollContainerRef);
+  scrollContainerRefLatest.current = scrollContainerRef;
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -1198,8 +1204,10 @@ export const TitleAnimatedBackdrop: React.FC = () => {
       if (!baseReady) return;
 
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const vw = window.innerWidth;
-      const vh = window.innerHeight;
+      const scroller = scrollContainerRefLatest.current?.current ?? null;
+      const vw = scroller ? scroller.clientWidth : window.innerWidth;
+      const vh = scroller ? scroller.clientHeight : window.innerHeight;
+      if (vw <= 0 || vh <= 0) return;
       const targetW = Math.round(vw * dpr);
       const targetH = Math.round(vh * dpr);
       if (canvas.width !== targetW || canvas.height !== targetH) {
@@ -1207,12 +1215,18 @@ export const TitleAnimatedBackdrop: React.FC = () => {
         canvas.height = targetH;
       }
 
-      // Exact CSS `background-size: cover; background-position: center` transform!
+      // Exact CSS `background-size: cover` transform, shifted by mobile background-pan scroll when active!
       const scale = Math.max(vw / IMG_W, vh / IMG_H);
       const drawW = IMG_W * scale;
       const drawH = IMG_H * scale;
-      const ox = (vw - drawW) * 0.5;
-      const oy = (vh - drawH) * 0.5;
+      let ox = (vw - drawW) * 0.5;
+      let oy = (vh - drawH) * 0.5;
+      if (scroller) {
+        const maxScrollX = Math.max(0, drawW - vw);
+        const maxScrollY = Math.max(0, drawH - vh);
+        ox = -Math.max(0, Math.min(maxScrollX, scroller.scrollLeft));
+        oy = -Math.max(0, Math.min(maxScrollY, scroller.scrollTop));
+      }
 
       const t = nowMs * 0.001;
 
@@ -1923,8 +1937,8 @@ export const TitleAnimatedBackdrop: React.FC = () => {
       style={{
         position: 'fixed',
         inset: 0,
-        width: '100vw',
-        height: '100vh',
+        width: '100%',
+        height: '100%',
         pointerEvents: 'none',
         zIndex: 0,
       }}

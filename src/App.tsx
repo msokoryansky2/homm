@@ -680,6 +680,7 @@ export function App() {
     <div className="game-layout">
       <ResourceTopBar
         state={game}
+        onOpenSaveLoad={() => setOpenSaveLoad(true)}
         onOpenKingdomOverview={() => setOpenKingdomOverview(true)}
         onOpenCodex={() => setOpenCodex(true)}
         onReturnToTitle={() => setGame(null)}
@@ -714,10 +715,6 @@ export function App() {
         onOpenSpellbook={() => selectedHero && setOpenSpellbook(true)}
         adjacentAllyHero={adjacentAllyHero ? { id: adjacentAllyHero.id, name: adjacentAllyHero.name } : null}
         onOpenExchange={(otherId) => selectedHero && setExchangeHeroIds([selectedHero.id, otherId])}
-        onOpenSaveLoad={() => setOpenSaveLoad(true)}
-        onReturnToTitle={() => {
-          setGame(null);
-        }}
         onEndTurn={handleEndTurn}
         onMovePlanned={() => executePlannedMove()}
         hasPlannedPath={plannedPath.length > 0}
