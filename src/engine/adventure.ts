@@ -122,7 +122,8 @@ export function moveHeroAlongPath(
   state: GameState,
   heroId: string,
   path: PathStep[],
-  allowLastStepGrace = true
+  allowLastStepGrace = true,
+  enterOwnedTownAtEnd = true
 ): MoveResult {
   const hero = state.heroes.find((h) => h.id === heroId);
   if (!hero || path.length === 0) {
@@ -131,7 +132,9 @@ export function moveHeroAlongPath(
   const player = state.players.find((p) => p.id === hero.ownerId)!;
 
   let movedSteps = 0;
-  for (const step of path) {
+  for (let stepIdx = 0; stepIdx < path.length; stepIdx++) {
+    const step = path[stepIdx];
+    const isFinalStep = stepIdx === path.length - 1;
     if (hero.movement + 0.001 < step.cost) {
       // Last-step grace: hero with >= 0.5mp left can finish one final step today (spending all remaining mp)
       if (allowLastStepGrace && hero.movement >= LAST_STEP_GRACE_MP - 0.001) {
@@ -223,7 +226,7 @@ export function moveHeroAlongPath(
           };
         }
       } else {
-        // Enter own town!
+        // Own town: pass through smoothly if mid-path; enter & open town screen only when it's the final destination!
         hero.x = step.x;
         hero.y = step.y;
         movedSteps++;
@@ -236,12 +239,15 @@ export function moveHeroAlongPath(
           addLog(state, `${hero.name} learned ${learned.join(', ')} at ${town.name}'s Mage Guild!`, 'town');
         }
         revealFogAround(state, player, hero.x, hero.y, getHeroEffectiveStats(hero).visionRadius);
-        return {
-          movedSteps,
-          triggeredCombat: null,
-          enteredTownId: player.isAI ? null : town.id,
-          openedChest: false,
-        };
+        if (isFinalStep && enterOwnedTownAtEnd) {
+          return {
+            movedSteps,
+            triggeredCombat: null,
+            enteredTownId: player.isAI ? null : town.id,
+            openedChest: false,
+          };
+        }
+        continue;
       }
     }
 

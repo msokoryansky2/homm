@@ -175,7 +175,7 @@ export const HeroExchangeModal: React.FC<HeroExchangeModalProps> = ({
                   content={s ? <UnitTooltipContent unitId={s.unitId} count={s.count} /> : null}
                 >
                   <div
-                    draggable={Boolean(s)}
+                    draggable={!isMobile && Boolean(s)}
                     className={`army-slot ${isSel || isOver ? 'selected' : ''}`}
                     onDragStart={(e) => {
                       if (!s) {

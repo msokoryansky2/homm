@@ -178,7 +178,21 @@ export const SidebarHUD: React.FC<SidebarHUDProps> = ({
   const selectedHero = myHeroes.find((h) => h.id === state.selectedHeroId) ?? myHeroes[0] ?? null;
   const eff = selectedHero ? getHeroEffectiveStats(selectedHero) : null;
   const anyTownCanBuild = myTowns.some((t) => !t.builtToday && !isTownMaxedOut(t));
-  const quickTown = myTowns.find((t) => !t.builtToday && !isTownMaxedOut(t)) ?? myTowns[0] ?? null;
+  // Prefer an owned town visible in the current viewport (closest to viewport center); fall back to buildable/first town
+  const visibleOwnedTowns = myTowns.filter(
+    (t) =>
+      Math.abs(t.x - cameraView.cx) <= cameraView.tilesW / 2 + 0.5 &&
+      Math.abs(t.y - cameraView.cy) <= cameraView.tilesH / 2 + 0.5
+  );
+  const quickTown =
+    visibleOwnedTowns.length > 0
+      ? visibleOwnedTowns.reduce((best, cur) =>
+          Math.hypot(cur.x - cameraView.cx, cur.y - cameraView.cy) <
+          Math.hypot(best.x - cameraView.cx, best.y - cameraView.cy)
+            ? cur
+            : best
+        )
+      : myTowns.find((t) => !t.builtToday && !isTownMaxedOut(t)) ?? myTowns[0] ?? null;
 
   useEffect(() => {
     if (!isMobile && minimapOpen) setMinimapOpen(false);

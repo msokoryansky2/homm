@@ -1279,7 +1279,7 @@ export const TownScreen: React.FC<TownScreenProps> = ({
                     content={s ? <UnitTooltipContent unitId={s.unitId} count={s.count} /> : null}
                   >
                     <div
-                      draggable={Boolean(s)}
+                      draggable={!isMobile && Boolean(s)}
                       className={`army-slot ${isSel || isOver ? 'selected' : ''}`}
                       onDragStart={(e) => handleDragStart(e, 'garrison', idx)}
                       onDragOver={(e) => handleDragOver(e, 'garrison', idx)}
@@ -1445,7 +1445,7 @@ export const TownScreen: React.FC<TownScreenProps> = ({
                     }
                   >
                     <div
-                      draggable={Boolean(visitingHero && s)}
+                      draggable={!isMobile && Boolean(visitingHero && s)}
                       className={`army-slot ${isSel || isOver ? 'selected' : ''}`}
                       style={{ opacity: visitingHero ? 1 : 0.35, cursor: visitingHero ? 'pointer' : 'not-allowed' }}
                       onDragStart={(e) => visitingHero && handleDragStart(e, 'visiting', idx)}

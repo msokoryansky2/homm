@@ -875,7 +875,7 @@ export const HeroModal: React.FC<HeroModalProps> = ({
                     content={s ? <UnitTooltipContent unitId={s.unitId} count={s.count} /> : null}
                   >
                     <div
-                      draggable={Boolean(s)}
+                      draggable={!isMobile && Boolean(s)}
                       className={`army-slot ${selectedSlot === idx || dragOverSlot === idx ? 'selected' : ''}`}
                       style={{ width: '100%', height: 84 }}
                       onDragStart={(e) => {

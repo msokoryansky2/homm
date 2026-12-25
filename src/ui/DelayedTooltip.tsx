@@ -12,7 +12,8 @@ interface DelayedTooltipProps {
 
 /**
  * Clean delayed hover tooltip (default 1400ms / 1.4s) on desktop,
- * plus 450ms long-press popover on touch screens so stats/descriptions stay accessible on mobile.
+ * plus 450ms long-press popover on touch screens that cleanly suppresses
+ * underlying click/selection actions and stays visible until the next tap.
  */
 export const DEFAULT_TOOLTIP_DELAY_MS = 1400;
 const TOUCH_LONG_PRESS_MS = 450;
@@ -24,10 +25,14 @@ export const DelayedTooltip: React.FC<DelayedTooltipProps> = ({
 }) => {
   const [visible, setVisible] = useState(false);
   const [touchPinned, setTouchPinned] = useState(false);
+  const [touchReleased, setTouchReleased] = useState(false);
   const [pos, setPos] = useState({ x: 0, y: 0 });
   const timerRef = useRef<number | null>(null);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+  const touchActiveRef = useRef(false);
   const openedByLongPressRef = useRef(false);
+  const suppressClickUntilRef = useRef(0);
+  const lastTouchTimeRef = useRef(0);
 
   const clearTimer = () => {
     if (timerRef.current !== null) {
@@ -40,56 +45,72 @@ export const DelayedTooltip: React.FC<DelayedTooltipProps> = ({
     return () => clearTimer();
   }, []);
 
-  // When pinned open via long-press on touch, any subsequent tap anywhere dismisses it
+  // Once pinned via long-press AND the user lifts their finger, any subsequent tap anywhere dismisses it
   useEffect(() => {
-    if (!touchPinned) return;
-    const dismiss = () => {
+    if (!touchPinned || !touchReleased) return;
+    const dismissTouch = () => {
       setVisible(false);
       setTouchPinned(false);
+      setTouchReleased(false);
+    };
+    const dismissMouse = () => {
+      // Ignore browser-synthesized compatibility mousedown fired right after touchend
+      if (Date.now() - lastTouchTimeRef.current < 750) return;
+      dismissTouch();
     };
     const id = window.setTimeout(() => {
-      window.addEventListener('touchstart', dismiss, { passive: true });
-      window.addEventListener('mousedown', dismiss);
-    }, 60);
+      window.addEventListener('touchstart', dismissTouch, { passive: true, capture: true });
+      window.addEventListener('mousedown', dismissMouse, { capture: true });
+    }, 80);
     return () => {
       window.clearTimeout(id);
-      window.removeEventListener('touchstart', dismiss);
-      window.removeEventListener('mousedown', dismiss);
+      window.removeEventListener('touchstart', dismissTouch, { capture: true });
+      window.removeEventListener('mousedown', dismissMouse, { capture: true });
     };
-  }, [touchPinned]);
+  }, [touchPinned, touchReleased]);
 
   if (!content) return children;
 
+  const isRecentTouch = () => touchActiveRef.current || Date.now() - lastTouchTimeRef.current < 750;
+
   const handleEnter = (e: React.MouseEvent) => {
+    if (isRecentTouch()) return;
     setPos({ x: e.clientX, y: e.clientY });
     clearTimer();
     timerRef.current = window.setTimeout(() => setVisible(true), delayMs);
   };
 
   const handleMove = (e: React.MouseEvent) => {
+    if (isRecentTouch()) return;
     setPos({ x: e.clientX, y: e.clientY });
   };
 
   const handleLeave = () => {
+    if (isRecentTouch()) return;
     clearTimer();
     if (!touchPinned) setVisible(false);
   };
 
   const handleTouchStart = (e: React.TouchEvent) => {
+    lastTouchTimeRef.current = Date.now();
     if (e.touches.length !== 1) {
       clearTimer();
       touchStartRef.current = null;
+      touchActiveRef.current = false;
       return;
     }
     const t = e.touches[0];
     touchStartRef.current = { x: t.clientX, y: t.clientY };
+    touchActiveRef.current = true;
     openedByLongPressRef.current = false;
+    setTouchReleased(false);
     clearTimer();
     timerRef.current = window.setTimeout(() => {
       setPos({ x: t.clientX, y: t.clientY });
       setVisible(true);
       setTouchPinned(true);
       openedByLongPressRef.current = true;
+      suppressClickUntilRef.current = Date.now() + 900;
     }, TOUCH_LONG_PRESS_MS);
   };
 
@@ -108,10 +129,36 @@ export const DelayedTooltip: React.FC<DelayedTooltipProps> = ({
   const handleTouchEnd = (e: React.TouchEvent) => {
     clearTimer();
     touchStartRef.current = null;
+    touchActiveRef.current = false;
+    lastTouchTimeRef.current = Date.now();
     if (openedByLongPressRef.current) {
-      // Prevent the synthetic click after a long-press from triggering the underlying button
-      e.preventDefault();
+      // Block any synthetic click/mouse events after a long-press so underlying unit/artifact actions don't fire
+      suppressClickUntilRef.current = Date.now() + 700;
       openedByLongPressRef.current = false;
+      setTouchReleased(true);
+      if (e.cancelable) e.preventDefault();
+      e.stopPropagation();
+    }
+  };
+
+  const handleClickCapture = (e: React.MouseEvent) => {
+    if (openedByLongPressRef.current || Date.now() < suppressClickUntilRef.current) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  };
+
+  const handleMouseDownCapture = (e: React.MouseEvent) => {
+    if (openedByLongPressRef.current || Date.now() < suppressClickUntilRef.current) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  };
+
+  const handleContextMenuCapture = (e: React.MouseEvent) => {
+    if (touchActiveRef.current || openedByLongPressRef.current || Date.now() < suppressClickUntilRef.current) {
+      e.preventDefault();
+      e.stopPropagation();
     }
   };
 
@@ -131,6 +178,9 @@ export const DelayedTooltip: React.FC<DelayedTooltipProps> = ({
       onMouseMove={handleMove}
       onMouseLeave={handleLeave}
       onMouseDown={handleLeave}
+      onMouseDownCapture={handleMouseDownCapture}
+      onClickCapture={handleClickCapture}
+      onContextMenuCapture={handleContextMenuCapture}
       onDragStart={handleLeave}
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}

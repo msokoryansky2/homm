@@ -218,8 +218,9 @@ export function App() {
         }
 
         const nextStep = remaining[0];
+        const isFinalStep = remaining.length === 1;
         const nextState = cloneState(working);
-        const res = moveHeroAlongPath(nextState, heroId, [nextStep], true);
+        const res = moveHeroAlongPath(nextState, heroId, [nextStep], true, isFinalStep);
 
         const movedHero = nextState.heroes.find((h) => h.id === heroId);
         if (movedHero) jumpCamera(movedHero.x, movedHero.y);

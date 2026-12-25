@@ -64,6 +64,17 @@ export function tileKey(x: number, y: number, width: number): number {
   return y * width + x;
 }
 
+function isHostileTransitObject(
+  obj: GameState['objects'][number],
+  heroOwnerId: string
+): boolean {
+  if (obj.consumed) return false;
+  if (obj.type === 'monster') return true;
+  if (obj.type === 'external_dwelling' && obj.ownerId !== heroOwnerId && Boolean(obj.monsterStack)) return true;
+  if (obj.type === 'vault' && Boolean(obj.vaultArmy && obj.vaultArmy.length > 0)) return true;
+  return false;
+}
+
 export function isTileBlockedForTransit(
   state: GameState,
   x: number,
@@ -79,13 +90,18 @@ export function isTileBlockedForTransit(
   const isDest = x === destX && y === destY;
   if (isDest) return false;
 
-  // Cannot walk straight through monsters or other heroes (must stop on them!)
+  // Cannot walk straight through monsters, guarded dwellings/vaults, non-owned towns, or other heroes
   const otherHero = state.heroes.find((h) => h.id !== movingHero.id && h.x === x && h.y === y);
   if (otherHero) return true;
 
+  if (tile.townId) {
+    const town = state.towns.find((t) => t.id === tile.townId);
+    if (town && town.ownerId !== movingHero.ownerId) return true;
+  }
+
   if (tile.objectId) {
     const obj = state.objects.find((o) => o.id === tile.objectId && !o.consumed);
-    if (obj && obj.type === 'monster') return true;
+    if (obj && isHostileTransitObject(obj, movingHero.ownerId)) return true;
   }
   return false;
 }
@@ -117,7 +133,7 @@ export function findAdventurePath(
   const cameFrom = new Int32Array(total).fill(-1);
   const closed = new Uint8Array(total);
 
-  // Precompute O(1) transit-blocked mask (impassable tiles, unexplored fog for humans, other heroes, live monsters)
+  // Precompute O(1) transit-blocked mask (impassable tiles, fog for humans, other heroes, enemy/neutral towns, monsters & guarded dwellings/vaults)
   const blocked = new Uint8Array(total);
   for (let i = 0; i < total; i++) {
     if (!state.tiles[i].passable || (restrictToExplored && !owner!.explored[i])) {
@@ -128,9 +144,13 @@ export function findAdventurePath(
     const oh = state.heroes[i];
     if (oh.id !== hero.id) blocked[oh.y * w + oh.x] = 1;
   }
+  for (let i = 0; i < state.towns.length; i++) {
+    const t = state.towns[i];
+    if (t.ownerId !== hero.ownerId) blocked[t.y * w + t.x] = 1;
+  }
   for (let i = 0; i < state.objects.length; i++) {
     const obj = state.objects[i];
-    if (!obj.consumed && obj.type === 'monster') {
+    if (isHostileTransitObject(obj, hero.ownerId)) {
       blocked[obj.y * w + obj.x] = 1;
     }
   }
