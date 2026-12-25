@@ -392,25 +392,31 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             </div>
           </div>
 
-          {mapSize !== 'small' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <div className="font-heading" style={groupLabelStyle}>
-                OPPONENTS
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 84px))', gap: 7, maxWidth: '100%' }}>
-                {([1, 2, 3] as const).map((cnt) => (
-                  <button
-                    key={cnt}
-                    className={`hmm-btn ${aiCount === cnt ? 'hmm-btn-gold' : ''}`}
-                    style={{ width: '100%' }}
-                    onClick={() => setAiCount(cnt)}
-                  >
-                    {cnt} AI
-                  </button>
-                ))}
-              </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <div className="font-heading" style={groupLabelStyle}>
+              OPPONENTS
             </div>
-          )}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 84px))', gap: 7, maxWidth: '100%' }}>
+              {([1, 2, 3] as const).map((cnt) => {
+                const locked = mapSize === 'small' && cnt > 1;
+                return (
+                  <DelayedTooltip
+                    key={cnt}
+                    content={locked ? 'Small maps support 1 AI opponent' : null}
+                  >
+                    <button
+                      className={`hmm-btn ${aiCount === cnt ? 'hmm-btn-gold' : ''}`}
+                      style={{ width: '100%' }}
+                      disabled={locked}
+                      onClick={() => setAiCount(cnt)}
+                    >
+                      {cnt} AI
+                    </button>
+                  </DelayedTooltip>
+                );
+              })}
+            </div>
+          </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             <div className="font-heading" style={groupLabelStyle}>

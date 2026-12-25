@@ -532,14 +532,18 @@ export function transferAllGarrisonToHero(town: Town, hero: Hero): boolean {
   return movedAny;
 }
 
-export function splitArmyStack(army: (UnitStack | null)[], slotIndex: number): boolean {
+export function splitArmyStack(
+  army: (UnitStack | null)[],
+  slotIndex: number,
+  mode: 'half' | 'one' = 'half'
+): boolean {
   const stack = army[slotIndex];
   if (!stack || stack.count < 2) return false;
   const emptyIdx = army.findIndex((s) => !s);
   if (emptyIdx === -1) return false;
-  const half = Math.floor(stack.count / 2);
-  stack.count -= half;
-  army[emptyIdx] = { unitId: stack.unitId, count: half };
+  const take = mode === 'one' ? 1 : Math.floor(stack.count / 2);
+  stack.count -= take;
+  army[emptyIdx] = { unitId: stack.unitId, count: take };
   return true;
 }
 

@@ -16,7 +16,7 @@ interface HeroExchangeModalProps {
     dstIdx: number
   ) => void;
   onQuickTransferStack: (srcSide: 'a' | 'b', srcIdx: number) => void;
-  onSplitStack: (side: 'a' | 'b', idx: number) => void;
+  onSplitStack: (side: 'a' | 'b', idx: number, mode?: 'half' | 'one') => void;
   onTransferArtifact: (
     fromSide: 'a' | 'b',
     artifactId: string,
@@ -106,22 +106,50 @@ export const HeroExchangeModal: React.FC<HeroExchangeModalProps> = ({
 
         {/* Army Strip */}
         <div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', minHeight: 28, marginBottom: 4, gap: 6 }}>
             <span className="font-heading" style={{ fontSize: 12, color: '#fde047' }}>
               Army (drag, click, or double-click)
             </span>
-            {selectedSlot?.side === side && (
-              <button
-                className="hmm-btn hmm-btn-sm"
-                style={{ padding: '1px 7px', fontSize: 11 }}
-                onClick={() => {
-                  onSplitStack(side, selectedSlot.idx);
-                  setSelectedSlot(null);
-                }}
-              >
-                Split Half
-              </button>
-            )}
+            {selectedSlot?.side === side && hero.army[selectedSlot.idx] && (() => {
+              const stack = hero.army[selectedSlot.idx]!;
+              const canSplit = stack.count >= 2 && hero.army.some((x) => !x);
+              const splitTip =
+                stack.count < 2
+                  ? 'Need at least 2 units to split'
+                  : !hero.army.some((x) => !x)
+                    ? 'No empty slot available'
+                    : null;
+              return (
+                <div style={{ display: 'flex', gap: 5, flexShrink: 0 }}>
+                  <DelayedTooltip content={splitTip ?? 'Split selected stack in half'}>
+                    <button
+                      className="hmm-btn hmm-btn-sm"
+                      style={{ padding: '2px 8px', fontSize: 11 }}
+                      disabled={!canSplit}
+                      onClick={() => {
+                        onSplitStack(side, selectedSlot.idx, 'half');
+                        setSelectedSlot(null);
+                      }}
+                    >
+                      Split Half
+                    </button>
+                  </DelayedTooltip>
+                  <DelayedTooltip content={splitTip ?? 'Split 1 unit off selected stack'}>
+                    <button
+                      className="hmm-btn hmm-btn-sm"
+                      style={{ padding: '2px 8px', fontSize: 11 }}
+                      disabled={!canSplit}
+                      onClick={() => {
+                        onSplitStack(side, selectedSlot.idx, 'one');
+                        setSelectedSlot(null);
+                      }}
+                    >
+                      Split 1
+                    </button>
+                  </DelayedTooltip>
+                </div>
+              );
+            })()}
           </div>
           <div className="army-strip">
             {hero.army.map((s, idx) => {

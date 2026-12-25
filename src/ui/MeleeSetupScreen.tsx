@@ -979,13 +979,13 @@ export const MeleeSetupScreen: React.FC<MeleeSetupScreenProps> = ({
           </div>
         </div>
 
-        {/* Terrain OR Fortification */}
+        {/* Terrain OR Fortification — fixed width so toggling Pitch vs Siege never shifts controls */}
         {config.battleType === 'pitch' ? (
-          <div>
+          <div style={{ width: 378 }}>
             <div className="font-heading" style={labelStyle}>
               Battlefield
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 90px)', gap: 6 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 6 }}>
               {TERRAIN_OPTIONS.map((t) => (
                 <button
                   key={t.id}
@@ -999,11 +999,11 @@ export const MeleeSetupScreen: React.FC<MeleeSetupScreenProps> = ({
             </div>
           </div>
         ) : (
-          <div>
+          <div style={{ width: 378 }}>
             <div className="font-heading" style={labelStyle}>
               Fortification
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 94px)', gap: 6 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 6 }}>
               {FORT_OPTIONS.map((f) => (
                 <DelayedTooltip key={f.id} content={f.desc}>
                   <button

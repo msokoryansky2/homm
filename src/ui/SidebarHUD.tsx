@@ -39,7 +39,7 @@ export const ResourceTopBar: React.FC<{
 
   return (
     <div className="resource-topbar">
-      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'nowrap', minWidth: 0 }}>
+      <div className="topbar-resources">
         {RESOURCE_TYPES.map((rt) => {
           const m = RESOURCE_META[rt];
           const inc = income[rt];
@@ -49,7 +49,7 @@ export const ResourceTopBar: React.FC<{
                 <img
                   src={m.sprite}
                   alt={m.label}
-                  style={{ width: 22, height: 22, objectFit: 'contain', flexShrink: 0 }}
+                  className="resource-pill-icon"
                 />
                 <span style={{ color: '#fef3c7' }}>{human.resources[rt].toLocaleString()}</span>
                 {inc > 0 && <span className="resource-delta">+{inc}</span>}
@@ -59,29 +59,34 @@ export const ResourceTopBar: React.FC<{
         })}
       </div>
 
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
-        <DelayedTooltip content={state.weekFlavor}>
-          <div
-            className="font-heading"
-            style={{
-              fontSize: 15,
-              color: '#fde047',
-              fontWeight: 700,
-              padding: '4px 10px',
-              whiteSpace: 'nowrap',
-            }}
-          >
-            Month {state.month} · Week {state.week} · Day {state.day}
+      <div className="topbar-actions">
+        <DelayedTooltip
+          content={
+            <div>
+              <div className="font-heading" style={{ color: '#fde047', fontWeight: 700 }}>
+                Month {state.month} · Week {state.week} · Day {state.day}
+              </div>
+              {state.weekFlavor && <div style={{ marginTop: 4 }}>{state.weekFlavor}</div>}
+            </div>
+          }
+        >
+          <div className="font-heading topbar-date">
+            <span className="topbar-date-full">
+              Month {state.month} · Week {state.week} · Day {state.day}
+            </span>
+            <span className="topbar-date-compact">
+              M{state.month} · W{state.week} · D{state.day}
+            </span>
           </div>
         </DelayedTooltip>
         <MusicControl />
         <DelayedTooltip content="Realm Overview — All Cities & Heroes (R)">
-          <button className="hmm-btn hmm-btn-sm" style={{ width: 96 }} onClick={onOpenKingdomOverview}>
+          <button className="hmm-btn hmm-btn-sm topbar-action-btn" onClick={onOpenKingdomOverview}>
             Realm
           </button>
         </DelayedTooltip>
         <DelayedTooltip content="Royal Codex & Bestiary (?)">
-          <button className="hmm-btn hmm-btn-sm" style={{ width: 96 }} onClick={onOpenCodex}>
+          <button className="hmm-btn hmm-btn-sm topbar-action-btn" onClick={onOpenCodex}>
             Codex
           </button>
         </DelayedTooltip>
@@ -299,46 +304,69 @@ export const SidebarHUD: React.FC<SidebarHUDProps> = ({
         />
       </div>
 
-      {/* Action Buttons */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+      {/* Action Buttons — fixed slot layout so Selected Hero & lists never jump */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
         <button
           className="hmm-btn hmm-btn-gold"
-          style={{ width: '100%', padding: '11px 14px', fontSize: 20 }}
+          style={{ width: '100%', padding: '9px 14px', fontSize: 19 }}
           disabled={isAITurn}
           onClick={onEndTurn}
         >
           End Turn (E)
         </button>
-        {hasPlannedPath && (
+        <DelayedTooltip
+          content={hasPlannedPath ? 'Move selected hero along the planned path (M / Space)' : 'Click a destination tile on the map to plan a route'}
+        >
           <button
-            className="hmm-btn hmm-btn-green"
-            style={{ width: '100%', padding: '9px 12px', fontSize: 17 }}
-            disabled={isAITurn}
+            className={`hmm-btn ${hasPlannedPath ? 'hmm-btn-green' : ''}`}
+            style={{ width: '100%', padding: '7px 12px', fontSize: 16 }}
+            disabled={!hasPlannedPath || isAITurn}
             onClick={onMovePlanned}
           >
             Move Along Path (M)
           </button>
-        )}
-        {hasAdventureSpell && (
-          <button
-            className="hmm-btn hmm-btn-sm"
-            style={{ width: '100%' }}
-            disabled={!selectedHero || isAITurn}
-            onClick={onOpenSpellbook}
+        </DelayedTooltip>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+          <DelayedTooltip
+            content={
+              hasAdventureSpell
+                ? 'Cast Town Portal to warp to an owned town'
+                : 'Requires a hero who has learned Town Portal (Mage Guild Lv. 3)'
+            }
           >
-            Town Portal
-          </button>
-        )}
-        {adjacentAllyHero && onOpenExchange && (
-          <button
-            className="hmm-btn hmm-btn-green hmm-btn-sm"
-            style={{ width: '100%' }}
-            disabled={isAITurn}
-            onClick={() => onOpenExchange(adjacentAllyHero.id)}
+            <button
+              className="hmm-btn hmm-btn-sm"
+              style={{ width: '100%', padding: '5px 8px', fontSize: 14, whiteSpace: 'nowrap' }}
+              disabled={!hasAdventureSpell || !selectedHero || isAITurn}
+              onClick={onOpenSpellbook}
+            >
+              Town Portal
+            </button>
+          </DelayedTooltip>
+          <DelayedTooltip
+            content={
+              adjacentAllyHero
+                ? `Exchange troops & artifacts with ${adjacentAllyHero.name}`
+                : 'Move adjacent to an allied Hero to trade troops & artifacts'
+            }
           >
-            Trade with {adjacentAllyHero.name}
-          </button>
-        )}
+            <button
+              className={`hmm-btn hmm-btn-sm ${adjacentAllyHero ? 'hmm-btn-green' : ''}`}
+              style={{
+                width: '100%',
+                padding: '5px 8px',
+                fontSize: 14,
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+              }}
+              disabled={!adjacentAllyHero || !onOpenExchange || isAITurn}
+              onClick={() => adjacentAllyHero && onOpenExchange?.(adjacentAllyHero.id)}
+            >
+              {adjacentAllyHero ? `Trade: ${adjacentAllyHero.name.split(' ')[0]}` : 'Trade Hero'}
+            </button>
+          </DelayedTooltip>
+        </div>
       </div>
 
       <div className="sidebar-divider" />

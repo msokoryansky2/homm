@@ -51,7 +51,7 @@ interface TownScreenProps {
   onSelectTown?: (townId: string) => void;
   allowArrowNav?: boolean;
   onOpenCodex: () => void;
-  onSplitStack: (kind: 'garrison' | 'visiting', idx: number) => void;
+  onSplitStack: (kind: 'garrison' | 'visiting', idx: number, mode?: 'half' | 'one') => void;
 }
 
 type TownTab = 'recruit' | 'build' | 'tavern' | 'market' | 'mage';
@@ -1062,7 +1062,7 @@ export const TownScreen: React.FC<TownScreenProps> = ({
         {/* Right: Garrison & Visiting Hero Army Exchange — clean borderless divider */}
         <div className="town-army-panel custom-scroll">
           <div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 5 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', minHeight: 24, marginBottom: 5 }}>
               <span className="font-heading" style={{ fontSize: 15, color: '#fde047', fontWeight: 700 }}>
                 Town Garrison
               </span>
@@ -1124,7 +1124,7 @@ export const TownScreen: React.FC<TownScreenProps> = ({
           </div>
 
           <div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4, gap: 6 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', minHeight: 32, marginBottom: 4, gap: 6 }}>
               <DelayedTooltip content={visitingHero ? 'Click to open Hero Sheet' : null}>
                 <span
                   className="font-heading"
@@ -1135,12 +1135,16 @@ export const TownScreen: React.FC<TownScreenProps> = ({
                     color: visitingHero ? '#86efac' : '#c2b08e',
                     cursor: visitingHero ? 'pointer' : 'default',
                     textDecoration: visitingHero ? 'underline' : 'none',
+                    whiteSpace: 'nowrap',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    minWidth: 0,
                   }}
                 >
                   {visitingHero ? visitingHero.name : 'No Hero in Town'}
                 </span>
               </DelayedTooltip>
-              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+              <div style={{ display: 'flex', gap: 5, flexWrap: 'nowrap', justifyContent: 'flex-end', flexShrink: 0 }}>
                 {selectedSlot && selectedUpgradeTargetId && selectedUpgradeCost && (
                   <DelayedTooltip
                     content={`Promote ${selectedStackObj!.count} ${UNITS[selectedStackObj!.unitId].plural} to ${UNITS[selectedUpgradeTargetId].plural} (${Object.entries(selectedUpgradeCost)
@@ -1149,7 +1153,7 @@ export const TownScreen: React.FC<TownScreenProps> = ({
                   >
                     <button
                       className="hmm-btn hmm-btn-gold hmm-btn-sm"
-                      style={{ padding: '3px 10px', fontSize: 13 }}
+                      style={{ padding: '3px 8px', fontSize: 12, whiteSpace: 'nowrap' }}
                       disabled={!canAffordSelectedUpgrade}
                       onClick={() => {
                         onUpgradeStack(town.id, selectedSlot.kind, selectedSlot.idx);
@@ -1163,24 +1167,52 @@ export const TownScreen: React.FC<TownScreenProps> = ({
                 {visitingHero && hasGarrisonTroops && (
                   <button
                     className="hmm-btn hmm-btn-green hmm-btn-sm"
-                    style={{ padding: '3px 10px', fontSize: 13 }}
+                    style={{ padding: '3px 8px', fontSize: 12, whiteSpace: 'nowrap' }}
                     onClick={onTakeAllGarrison}
                   >
                     Take All
                   </button>
                 )}
-                {selectedSlot && (
-                  <button
-                    className="hmm-btn hmm-btn-sm"
-                    style={{ padding: '3px 10px', fontSize: 13 }}
-                    onClick={() => {
-                      onSplitStack(selectedSlot.kind, selectedSlot.idx);
-                      setSelectedSlot(null);
-                    }}
-                  >
-                    Split
-                  </button>
-                )}
+                {selectedSlot && selectedStackObj && (() => {
+                  const arr = selectedSlot.kind === 'garrison' ? town.garrison : visitingHero?.army;
+                  const canSplit = Boolean(arr && selectedStackObj.count >= 2 && arr.some((x) => !x));
+                  const splitTip =
+                    selectedStackObj.count < 2
+                      ? 'Need at least 2 units to split'
+                      : !arr?.some((x) => !x)
+                        ? 'No empty slot available'
+                        : null;
+                  return (
+                    <>
+                      <DelayedTooltip content={splitTip ?? 'Split selected stack in half'}>
+                        <button
+                          className="hmm-btn hmm-btn-sm"
+                          style={{ padding: '3px 8px', fontSize: 12, whiteSpace: 'nowrap' }}
+                          disabled={!canSplit}
+                          onClick={() => {
+                            onSplitStack(selectedSlot.kind, selectedSlot.idx, 'half');
+                            setSelectedSlot(null);
+                          }}
+                        >
+                          Split ½
+                        </button>
+                      </DelayedTooltip>
+                      <DelayedTooltip content={splitTip ?? 'Split 1 unit off selected stack'}>
+                        <button
+                          className="hmm-btn hmm-btn-sm"
+                          style={{ padding: '3px 8px', fontSize: 12, whiteSpace: 'nowrap' }}
+                          disabled={!canSplit}
+                          onClick={() => {
+                            onSplitStack(selectedSlot.kind, selectedSlot.idx, 'one');
+                            setSelectedSlot(null);
+                          }}
+                        >
+                          Split 1
+                        </button>
+                      </DelayedTooltip>
+                    </>
+                  );
+                })()}
               </div>
             </div>
             <div className="army-strip">

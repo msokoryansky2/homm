@@ -863,7 +863,7 @@ export function App() {
           onSelectTown={(tid) => setOpenTownId(tid)}
           allowArrowNav={!openCodex && !openHeroModal}
           onOpenCodex={() => setOpenCodex(true)}
-          onSplitStack={(kind, idx) => {
+          onSplitStack={(kind, idx, mode = 'half') => {
             const next = cloneState(game);
             const t = next.towns.find((x) => x.id === openTownId);
             if (!t) return;
@@ -872,7 +872,7 @@ export function App() {
               next.heroes.find((h) => h.ownerId === t.ownerId && h.x === t.x && h.y === t.y) ??
               null;
             const arr = kind === 'garrison' ? t.garrison : vh?.army;
-            if (arr && splitArmyStack(arr, idx)) setGame(next);
+            if (arr && splitArmyStack(arr, idx, mode)) setGame(next);
           }}
         />
       )}
@@ -922,10 +922,10 @@ export function App() {
               setGame(next);
             }
           }}
-          onSplitStack={(hid, idx) => {
+          onSplitStack={(hid, idx, mode = 'half') => {
             const next = cloneState(game);
             const h = next.heroes.find((x) => x.id === hid);
-            if (h && splitArmyStack(h.army, idx)) setGame(next);
+            if (h && splitArmyStack(h.army, idx, mode)) setGame(next);
           }}
           onDismissStack={(hid, idx) => {
             const next = cloneState(game);
@@ -1113,12 +1113,12 @@ export function App() {
               return next;
             });
           }}
-          onSplitStack={(side, idx) => {
+          onSplitStack={(side, idx, mode = 'half') => {
             setGame((prev) => {
               if (!prev) return prev;
               const next = cloneState(prev);
               const h = next.heroes.find((x) => x.id === (side === 'a' ? exchangeHeroA.id : exchangeHeroB.id));
-              if (!h || !splitArmyStack(h.army, idx)) return prev;
+              if (!h || !splitArmyStack(h.army, idx, mode)) return prev;
               return next;
             });
           }}

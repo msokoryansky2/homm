@@ -19,7 +19,7 @@ interface HeroModalProps {
   onUnequipArtifact: (heroId: string, slot: ArtifactSlot) => void;
   onOptimizeArtifacts: (heroId: string) => void;
   onSwapArmy: (heroId: string, idxA: number, idxB: number) => void;
-  onSplitStack: (heroId: string, idx: number) => void;
+  onSplitStack: (heroId: string, idx: number, mode?: 'half' | 'one') => void;
   onDismissStack: (heroId: string, idx: number) => void;
 }
 
@@ -457,7 +457,7 @@ export const HeroModal: React.FC<HeroModalProps> = ({
 
             {/* Equipped Artifacts & Backpack — fixed-width taller wrapping cards */}
             <div style={{ minWidth: 0 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 12 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, minHeight: 38, marginBottom: 12 }}>
                 <div className="font-heading" style={{ fontSize: 21, color: '#fde047' }}>
                   Artifacts
                 </div>
@@ -641,24 +641,57 @@ export const HeroModal: React.FC<HeroModalProps> = ({
             }}
           >
             <div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: 10,
+                  minHeight: 38,
+                  marginBottom: 10,
+                }}
+              >
                 <span className="font-heading" style={{ fontSize: 21, color: '#fde047' }}>
                   Army
                 </span>
                 {selectedSlot !== null && hero.army[selectedSlot] && (() => {
+                  const stack = hero.army[selectedSlot]!;
                   const nonEmptyStacks = hero.army.filter((s) => s && s.count > 0).length;
                   const canDismiss = nonEmptyStacks > 1;
+                  const hasEmptySlot = hero.army.some((s) => !s);
+                  const canSplit = stack.count >= 2 && hasEmptySlot;
+                  const splitDisabledTip =
+                    stack.count < 2
+                      ? 'Need at least 2 units to split this stack'
+                      : !hasEmptySlot
+                        ? 'No empty army slot available'
+                        : null;
                   return (
-                    <div style={{ display: 'flex', gap: 8 }}>
-                      <button
-                        className="hmm-btn hmm-btn-sm"
-                        onClick={() => {
-                          onSplitStack(hero.id, selectedSlot);
-                          setSelectedSlot(null);
-                        }}
-                      >
-                        Split Stack
-                      </button>
+                    <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                      <DelayedTooltip content={splitDisabledTip ?? 'Split this stack in half into an empty slot'}>
+                        <button
+                          className="hmm-btn hmm-btn-sm"
+                          disabled={!canSplit}
+                          onClick={() => {
+                            onSplitStack(hero.id, selectedSlot, 'half');
+                            setSelectedSlot(null);
+                          }}
+                        >
+                          Split Half
+                        </button>
+                      </DelayedTooltip>
+                      <DelayedTooltip content={splitDisabledTip ?? 'Split 1 unit off into an empty slot'}>
+                        <button
+                          className="hmm-btn hmm-btn-sm"
+                          disabled={!canSplit}
+                          onClick={() => {
+                            onSplitStack(hero.id, selectedSlot, 'one');
+                            setSelectedSlot(null);
+                          }}
+                        >
+                          Split 1
+                        </button>
+                      </DelayedTooltip>
                       <DelayedTooltip
                         content={
                           canDismiss
