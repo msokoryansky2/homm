@@ -1830,7 +1830,7 @@ export const AdventureCanvas: React.FC<AdventureCanvasProps> = ({
         onTouchCancel={handleTouchEnd}
       />
 
-      {/* Mobile Selected Hero Pill — upper-left of map (opposite Zoom controls) so bottom dock stays roomy! */}
+      {/* Mobile Selected Hero Pill — upper-left of map (opposite Zoom controls), full name + mini army preview */}
       {isMobile && mobileSelectedHero && mobileHeroEff && onOpenHeroModal && (
         <div
           className="hmm-panel"
@@ -1847,64 +1847,117 @@ export const AdventureCanvas: React.FC<AdventureCanvasProps> = ({
             top: 8,
             left: 8,
             display: 'flex',
-            alignItems: 'center',
-            gap: 6,
-            padding: '4px 7px 4px 4px',
+            flexDirection: 'column',
+            gap: 4,
+            padding: '5px 8px 5px 5px',
+            maxWidth: 'calc(100vw - 148px)',
             zIndex: 12,
             cursor: 'pointer',
           }}
         >
-          <img
-            src={mobileSelectedHero.portrait}
-            alt={mobileSelectedHero.name}
-            style={{
-              width: 34,
-              height: 34,
-              borderRadius: 4,
-              border: '1.5px solid #eab308',
-              objectFit: 'cover',
-              flexShrink: 0,
-              display: 'block',
-            }}
-          />
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 3, width: 46, minWidth: 0 }}>
-            <div
-              className="font-heading"
+          <div style={{ display: 'flex', alignItems: 'center', gap: 7, minWidth: 0 }}>
+            <img
+              src={mobileSelectedHero.portrait}
+              alt={mobileSelectedHero.name}
               style={{
-                fontSize: 10.5,
-                color: '#fde047',
-                fontWeight: 700,
-                lineHeight: 1.05,
-                whiteSpace: 'nowrap',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
+                width: 34,
+                height: 34,
+                borderRadius: 4,
+                border: '1.5px solid #eab308',
+                objectFit: 'cover',
+                flexShrink: 0,
+                display: 'block',
               }}
-            >
-              {mobileSelectedHero.name.split(' ')[0]}
-            </div>
-            <div style={{ height: 5, background: '#111', borderRadius: 3, overflow: 'hidden' }}>
+            />
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0, flex: '1 1 auto' }}>
               <div
+                className="font-heading"
                 style={{
-                  width: `${
-                    getDisplayMovement(mobileSelectedHero.movement) === 0
-                      ? 0
-                      : Math.min(100, (mobileSelectedHero.movement / mobileHeroEff.maxMovement) * 100)
-                  }%`,
-                  height: '100%',
-                  background: '#4ade80',
+                  fontSize: 12,
+                  color: '#fde047',
+                  fontWeight: 700,
+                  lineHeight: 1.1,
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
                 }}
-              />
-            </div>
-            <div style={{ height: 5, background: '#111', borderRadius: 3, overflow: 'hidden' }}>
-              <div
-                style={{
-                  width: `${Math.min(100, (mobileSelectedHero.mana / mobileHeroEff.maxMana) * 100)}%`,
-                  height: '100%',
-                  background: '#38bdf8',
-                }}
-              />
+              >
+                {mobileSelectedHero.name}
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 4, minWidth: 88 }}>
+                <div style={{ height: 5, background: '#111', borderRadius: 3, overflow: 'hidden' }}>
+                  <div
+                    style={{
+                      width: `${
+                        getDisplayMovement(mobileSelectedHero.movement) === 0
+                          ? 0
+                          : Math.min(100, (mobileSelectedHero.movement / mobileHeroEff.maxMovement) * 100)
+                      }%`,
+                      height: '100%',
+                      background: '#4ade80',
+                    }}
+                  />
+                </div>
+                <div style={{ height: 5, background: '#111', borderRadius: 3, overflow: 'hidden' }}>
+                  <div
+                    style={{
+                      width: `${Math.min(100, (mobileSelectedHero.mana / mobileHeroEff.maxMana) * 100)}%`,
+                      height: '100%',
+                      background: '#38bdf8',
+                    }}
+                  />
+                </div>
+              </div>
             </div>
           </div>
+
+          {/* Compact read-only mini unit strip to identify heroes at a glance */}
+          {mobileSelectedHero.army.some((s) => s && s.count > 0) && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 3, flexWrap: 'nowrap', overflow: 'hidden' }}>
+              {mobileSelectedHero.army.map((s, idx) =>
+                s && s.count > 0 ? (
+                  <div
+                    key={idx}
+                    style={{
+                      position: 'relative',
+                      width: 24,
+                      height: 24,
+                      borderRadius: 4,
+                      background: 'radial-gradient(circle, #2b1f15 0%, #140d09 100%)',
+                      border: '1px solid rgba(181, 137, 50, 0.7)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      flexShrink: 0,
+                    }}
+                  >
+                    <img
+                      src={UNITS[s.unitId].sprite}
+                      alt={UNITS[s.unitId].name}
+                      style={{ width: 20, height: 20, objectFit: 'contain', display: 'block' }}
+                    />
+                    <span
+                      style={{
+                        position: 'absolute',
+                        right: -1,
+                        bottom: -1,
+                        background: 'rgba(13, 8, 4, 0.94)',
+                        border: '1px solid #b58932',
+                        borderRadius: 2,
+                        color: '#fef3c7',
+                        fontSize: 8.5,
+                        fontWeight: 700,
+                        lineHeight: 1.1,
+                        padding: '0 2px',
+                      }}
+                    >
+                      {s.count}
+                    </span>
+                  </div>
+                ) : null
+              )}
+            </div>
+          )}
         </div>
       )}
 

@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { BookOpen, ChevronLeft, X } from 'lucide-react';
 import { ARTIFACTS } from '../engine/data/artifacts';
 import { SPELLS } from '../engine/data/spells';
-import { UNITS } from '../engine/data/units';
+import { TRAIT_LABELS, UNITS } from '../engine/data/units';
 import {
   AttackPreview,
   calcSurrenderCost,
@@ -80,7 +80,7 @@ export const CombatView: React.FC<CombatViewProps> = ({
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const wrapRef = useRef<HTMLDivElement | null>(null);
-  const { isMobile, isCoarsePointer } = useMobileLayout();
+  const { isMobile, isLandscapeMobile, isCoarsePointer } = useMobileLayout();
   const [hoverHex, setHoverHex] = useState<{ col: number; row: number } | null>(null);
   const [hoverApproachHex, setHoverApproachHex] = useState<{
     col: number;
@@ -167,6 +167,13 @@ export const CombatView: React.FC<CombatViewProps> = ({
   }, [combat.stacks, hoverHex, isAnimating]);
 
   useEffect(() => {
+    if (isMobile || isCoarsePointer || touchTarget) {
+      if (canvasTooltipTimerRef.current !== null) {
+        window.clearTimeout(canvasTooltipTimerRef.current);
+        canvasTooltipTimerRef.current = null;
+      }
+      return;
+    }
     const sid = hoveredFieldStack?.id ?? null;
     if (sid === lastHoveredStackIdRef.current) return;
     lastHoveredStackIdRef.current = sid;
@@ -183,7 +190,7 @@ export const CombatView: React.FC<CombatViewProps> = ({
         y: lastMouseClientRef.current.y,
       });
     }, DEFAULT_TOOLTIP_DELAY_MS);
-  }, [hoveredFieldStack?.id]);
+  }, [hoveredFieldStack?.id, isMobile, isCoarsePointer, touchTarget]);
 
   const renderCombatStackTooltip = (st: CombatStack) => {
     const u = UNITS[st.unitId];
@@ -2105,67 +2112,99 @@ export const CombatView: React.FC<CombatViewProps> = ({
           </div>
         )}
 
-        {/* LIVE DAMAGE & RETALIATION PREVIEW BANNER */}
+        {/* LIVE DAMAGE & RETALIATION PREVIEW BANNER (Top of Battlefield — flattened in mobile landscape!) */}
         {hoverPreview && (
           <div
             className="hmm-panel"
             style={{
               position: 'absolute',
-              top: isMobile ? 6 : 10,
+              top: isLandscapeMobile ? 4 : isMobile ? 6 : 10,
               left: '50%',
               transform: 'translateX(-50%)',
-              padding: isMobile ? '6px 10px' : '7px 14px',
+              padding: isLandscapeMobile ? '3px 9px' : isMobile ? '6px 10px' : '7px 14px',
               display: 'flex',
               alignItems: 'center',
-              flexWrap: isMobile ? 'wrap' : 'nowrap',
+              flexWrap: isLandscapeMobile ? 'nowrap' : isMobile ? 'wrap' : 'nowrap',
               justifyContent: 'center',
-              gap: isMobile ? 8 : 14,
-              maxWidth: 'calc(100vw - 16px)',
+              gap: isLandscapeMobile ? 8 : isMobile ? 8 : 14,
+              maxWidth: 'calc(100% - 12px)',
               pointerEvents: touchTarget ? 'auto' : 'none',
               background: 'rgba(18, 12, 8, 0.95)',
               zIndex: 12,
             }}
           >
-            <div>
-              <span className="font-heading" style={{ color: '#fde047', fontSize: isMobile ? 12 : 13 }}>
-                {hoverPreview.preview.isRanged ? '🏹 Shoot' : '⚔️ Strike'}{' '}
-                {UNITS[hoverPreview.target.unitId].plural}
-              </span>
-              {hoverPreview.preview.rangePenalty && (
-                <span style={{ fontSize: 11, color: '#fb923c', marginLeft: 5 }}>(Range Penalty)</span>
-              )}
-              <div style={{ fontSize: isMobile ? 12 : 13, color: '#f8fafc' }}>
-                Dmg <strong>{hoverPreview.preview.minDmg}–{hoverPreview.preview.maxDmg}</strong> • Kills{' '}
-                <strong style={{ color: '#86efac' }}>
-                  {hoverPreview.preview.minKills}–{hoverPreview.preview.maxKills}
-                </strong>
-              </div>
-            </div>
-            <div
-              style={{
-                borderLeft: '1px solid #6b4e22',
-                paddingLeft: isMobile ? 8 : 12,
-                fontSize: 12,
-                color: hoverPreview.preview.willRetaliate ? '#fca5a5' : '#4ade80',
-              }}
-            >
-              {hoverPreview.preview.willRetaliate ? (
-                <>
-                  ⚠️ <strong>Retaliates!</strong>
-                  <div>
-                    {hoverPreview.preview.retMinDmg}–{hoverPreview.preview.retMaxDmg} dmg (
-                    {hoverPreview.preview.retMinKills}–{hoverPreview.preview.retMaxKills} lost)
+            {isLandscapeMobile ? (
+              <>
+                <span className="font-heading" style={{ color: '#fde047', fontSize: 11.5, whiteSpace: 'nowrap' }}>
+                  {hoverPreview.preview.isRanged ? '🏹' : '⚔️'} {UNITS[hoverPreview.target.unitId].plural}
+                </span>
+                <span style={{ fontSize: 11.5, color: '#f8fafc', whiteSpace: 'nowrap' }}>
+                  Dmg <strong>{hoverPreview.preview.minDmg}–{hoverPreview.preview.maxDmg}</strong> · Kills{' '}
+                  <strong style={{ color: '#86efac' }}>
+                    {hoverPreview.preview.minKills}–{hoverPreview.preview.maxKills}
+                  </strong>
+                </span>
+                <span
+                  style={{
+                    borderLeft: '1px solid #6b4e22',
+                    paddingLeft: 8,
+                    fontSize: 11,
+                    whiteSpace: 'nowrap',
+                    color: hoverPreview.preview.willRetaliate ? '#fca5a5' : '#4ade80',
+                  }}
+                >
+                  {hoverPreview.preview.willRetaliate
+                    ? `⚠️ Retal ${hoverPreview.preview.retMinDmg}–${hoverPreview.preview.retMaxDmg} (${hoverPreview.preview.retMinKills}–${hoverPreview.preview.retMaxKills})`
+                    : '✓ No Retal'}
+                </span>
+              </>
+            ) : (
+              <>
+                <div>
+                  <span className="font-heading" style={{ color: '#fde047', fontSize: isMobile ? 12 : 13 }}>
+                    {hoverPreview.preview.isRanged ? '🏹 Shoot' : '⚔️ Strike'}{' '}
+                    {UNITS[hoverPreview.target.unitId].plural}
+                  </span>
+                  {hoverPreview.preview.rangePenalty && (
+                    <span style={{ fontSize: 11, color: '#fb923c', marginLeft: 5 }}>(Range Penalty)</span>
+                  )}
+                  <div style={{ fontSize: isMobile ? 12 : 13, color: '#f8fafc' }}>
+                    Dmg <strong>{hoverPreview.preview.minDmg}–{hoverPreview.preview.maxDmg}</strong> • Kills{' '}
+                    <strong style={{ color: '#86efac' }}>
+                      {hoverPreview.preview.minKills}–{hoverPreview.preview.maxKills}
+                    </strong>
                   </div>
-                </>
-              ) : (
-                <strong>✓ No Retaliation</strong>
-              )}
-            </div>
+                </div>
+                <div
+                  style={{
+                    borderLeft: '1px solid #6b4e22',
+                    paddingLeft: isMobile ? 8 : 12,
+                    fontSize: 12,
+                    color: hoverPreview.preview.willRetaliate ? '#fca5a5' : '#4ade80',
+                  }}
+                >
+                  {hoverPreview.preview.willRetaliate ? (
+                    <>
+                      ⚠️ <strong>Retaliates!</strong>
+                      <div>
+                        {hoverPreview.preview.retMinDmg}–{hoverPreview.preview.retMaxDmg} dmg (
+                        {hoverPreview.preview.retMinKills}–{hoverPreview.preview.retMaxKills} lost)
+                      </div>
+                    </>
+                  ) : (
+                    <strong>✓ No Retaliation</strong>
+                  )}
+                </div>
+              </>
+            )}
             {touchTarget && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
                 <button
                   className="hmm-btn hmm-btn-danger hmm-btn-sm"
-                  style={{ padding: '5px 12px', fontSize: 13 }}
+                  style={{
+                    padding: isLandscapeMobile ? '3px 9px' : '5px 12px',
+                    fontSize: isLandscapeMobile ? 12 : 13,
+                  }}
                   onClick={executeTouchTargetAttack}
                 >
                   {hoverPreview.preview.isRanged ? 'Shoot' : 'Attack'}
@@ -2173,15 +2212,136 @@ export const CombatView: React.FC<CombatViewProps> = ({
                 <button
                   className="hmm-btn hmm-btn-sm"
                   aria-label="Cancel target"
-                  style={{ padding: '5px 8px' }}
+                  style={{ padding: isLandscapeMobile ? '3px 6px' : '5px 8px' }}
                   onClick={clearTouchTarget}
                 >
-                  <X size={14} />
+                  <X size={isLandscapeMobile ? 13 : 14} />
                 </button>
               </div>
             )}
           </div>
         )}
+
+        {/* MOBILE BOTTOM-ANCHORED UNIT INSPECT BAR (never clashes with top Attack Confirmation!) */}
+        {(isMobile || isCoarsePointer) &&
+          (() => {
+            const inspectId = canvasHoverTooltip?.stackId ?? touchTarget?.stackId ?? null;
+            if (!inspectId) return null;
+            const st = combat.stacks.find((s) => s.id === inspectId && s.count > 0);
+            if (!st) return null;
+            const u = UNITS[st.unitId];
+            const effects: string[] = [];
+            if (st.isDefending) effects.push('Defending');
+            if (st.hasteRounds > 0) effects.push(`Haste(${st.hasteRounds})`);
+            if (st.slowRounds > 0) effects.push(`Slow(${st.slowRounds})`);
+            if (st.blessRounds > 0) effects.push(`Bless(${st.blessRounds})`);
+            if (st.curseRounds > 0) effects.push(`Curse(${st.curseRounds})`);
+            if (st.shieldRounds > 0) effects.push(`Shield(${st.shieldRounds})`);
+            if (st.blindRounds > 0) effects.push(`Blind(${st.blindRounds})`);
+            const traitNames = u.traits.map((t) => TRAIT_LABELS[t].name);
+
+            return (
+              <div
+                className="hmm-panel"
+                style={{
+                  position: 'absolute',
+                  bottom: isLandscapeMobile ? 4 : 6,
+                  left: '50%',
+                  transform: 'translateX(-50%)',
+                  maxWidth: 'calc(100% - 12px)',
+                  padding: isLandscapeMobile ? '3px 10px' : '5px 10px',
+                  background: 'rgba(18, 12, 8, 0.94)',
+                  zIndex: 11,
+                  pointerEvents: canvasHoverTooltip && !touchTarget ? 'auto' : 'none',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: isLandscapeMobile ? 8 : 9,
+                }}
+              >
+                <img
+                  src={u.sprite}
+                  alt={u.name}
+                  style={{
+                    width: isLandscapeMobile ? 22 : 28,
+                    height: isLandscapeMobile ? 22 : 28,
+                    objectFit: 'contain',
+                    flexShrink: 0,
+                  }}
+                />
+                {isLandscapeMobile ? (
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 8,
+                      fontSize: 11.5,
+                      color: '#f5ead6',
+                      whiteSpace: 'nowrap',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                    }}
+                  >
+                    <strong className="font-heading" style={{ color: '#fde047' }}>
+                      {st.count} {st.count === 1 ? u.name : u.plural}
+                    </strong>
+                    <span style={{ color: '#fde68a' }}>
+                      HP {st.currentHp}/{st.maxHp}
+                    </span>
+                    <span>
+                      Atk {u.attack} · Def {u.defense} · Dmg {u.minDmg}–{u.maxDmg} · Spd {u.speed}
+                      {u.shots > 0 ? ` · Shots ${st.shotsLeft}/${u.shots}` : ''}
+                    </span>
+                    {traitNames.length > 0 && (
+                      <span style={{ color: '#93c5fd' }}>{traitNames.join(', ')}</span>
+                    )}
+                    {effects.length > 0 && (
+                      <span style={{ color: '#c4b5fd' }}>{effects.join(' · ')}</span>
+                    )}
+                  </div>
+                ) : (
+                  <div style={{ minWidth: 0, flex: '1 1 auto', lineHeight: 1.28 }}>
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 8,
+                        flexWrap: 'wrap',
+                      }}
+                    >
+                      <strong className="font-heading" style={{ color: '#fde047', fontSize: 12.5 }}>
+                        {st.count} {st.count === 1 ? u.name : u.plural} (T{u.tier})
+                      </strong>
+                      <span style={{ color: '#fde68a', fontSize: 11.5 }}>
+                        HP <strong>{st.currentHp}/{st.maxHp}</strong>
+                        {u.shots > 0 ? ` · Shots ${st.shotsLeft}/${u.shots}` : ''}
+                      </span>
+                    </div>
+                    <div style={{ fontSize: 11.5, color: '#f5ead6' }}>
+                      Atk {u.attack} · Def {u.defense} · Dmg {u.minDmg}–{u.maxDmg} · Spd {u.speed}
+                    </div>
+                    {(traitNames.length > 0 || effects.length > 0) && (
+                      <div style={{ fontSize: 11, color: '#93c5fd', marginTop: 1 }}>
+                        {traitNames.join(' · ')}
+                        {traitNames.length > 0 && effects.length > 0 ? ' · ' : ''}
+                        {effects.length > 0 && <span style={{ color: '#c4b5fd' }}>{effects.join(' · ')}</span>}
+                      </div>
+                    )}
+                  </div>
+                )}
+                {canvasHoverTooltip && !touchTarget && (
+                  <button
+                    className="hmm-btn hmm-btn-sm"
+                    aria-label="Close unit info"
+                    style={{ padding: '2px 6px', flexShrink: 0 }}
+                    onClick={() => setCanvasHoverTooltip(null)}
+                  >
+                    <X size={13} />
+                  </button>
+                )}
+              </div>
+            );
+          })()}
       </div>
 
       {/* Bottom Footer: Action Controls + Initiative Ribbon */}
@@ -2383,8 +2543,8 @@ export const CombatView: React.FC<CombatViewProps> = ({
         </div>
       </div>
 
-      {/* Delayed Hover Tooltip for Units Directly on the Battlefield */}
-      {canvasHoverTooltip &&
+      {/* Delayed Hover Tooltip for Units Directly on the Battlefield (Desktop mouse only; mobile uses bottom strip) */}
+      {!isMobile && !isCoarsePointer && canvasHoverTooltip &&
         (() => {
           const st = combat.stacks.find((s) => s.id === canvasHoverTooltip.stackId && s.count > 0);
           if (!st) return null;

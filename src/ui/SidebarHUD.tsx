@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { BookOpen, Crown, Footprints, Hourglass, Map as MapIcon, Users, X } from 'lucide-react';
+import { BookOpen, Crown, Footprints, Home, Hourglass, Map as MapIcon, Users, X } from 'lucide-react';
 import { FACTIONS } from '../engine/data/factions';
 import { SPELLS } from '../engine/data/spells';
 import { UNITS } from '../engine/data/units';
@@ -35,7 +35,8 @@ export const ResourceTopBar: React.FC<{
   state: GameState;
   onOpenKingdomOverview: () => void;
   onOpenCodex: () => void;
-}> = ({ state, onOpenKingdomOverview, onOpenCodex }) => {
+  onReturnToTitle: () => void;
+}> = ({ state, onOpenKingdomOverview, onOpenCodex, onReturnToTitle }) => {
   const { isMobile } = useMobileLayout();
   const human = state.players.find((p) => !p.isAI) ?? state.players[0];
   const income = getPlayerDailyIncome(state, human.id);
@@ -99,6 +100,20 @@ export const ResourceTopBar: React.FC<{
             onClick={onOpenCodex}
           >
             {isMobile ? <BookOpen size={16} /> : 'Codex'}
+          </button>
+        </DelayedTooltip>
+        <DelayedTooltip content="Return to Title Screen">
+          <button
+            className="hmm-btn hmm-btn-sm"
+            aria-label="Return to Title Screen"
+            style={{
+              padding: isMobile ? '5px 8px' : '6px 9px',
+              minWidth: 34,
+              minHeight: 32,
+            }}
+            onClick={onReturnToTitle}
+          >
+            <Home size={16} />
           </button>
         </DelayedTooltip>
       </div>
