@@ -1,4 +1,5 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { BookOpen, Crown, Footprints, Hourglass, Map as MapIcon, Users, X } from 'lucide-react';
 import { FACTIONS } from '../engine/data/factions';
 import { SPELLS } from '../engine/data/spells';
 import { UNITS } from '../engine/data/units';
@@ -8,6 +9,7 @@ import { isTownMaxedOut } from '../engine/town';
 import { GameState } from '../engine/types';
 import { DelayedTooltip, UnitTooltipContent } from './DelayedTooltip';
 import { MusicControl } from './MusicControl';
+import { useMobileLayout } from './useMobile';
 
 interface SidebarHUDProps {
   state: GameState;
@@ -34,6 +36,7 @@ export const ResourceTopBar: React.FC<{
   onOpenKingdomOverview: () => void;
   onOpenCodex: () => void;
 }> = ({ state, onOpenKingdomOverview, onOpenCodex }) => {
+  const { isMobile } = useMobileLayout();
   const human = state.players.find((p) => !p.isAI) ?? state.players[0];
   const income = getPlayerDailyIncome(state, human.id);
 
@@ -75,19 +78,27 @@ export const ResourceTopBar: React.FC<{
               Month {state.month} · Week {state.week} · Day {state.day}
             </span>
             <span className="topbar-date-compact">
-              M{state.month} · W{state.week} · D{state.day}
+              M{state.month}·W{state.week}·D{state.day}
             </span>
           </div>
         </DelayedTooltip>
         <MusicControl />
         <DelayedTooltip content="Realm Overview — All Cities & Heroes (R)">
-          <button className="hmm-btn hmm-btn-sm topbar-action-btn" onClick={onOpenKingdomOverview}>
-            Realm
+          <button
+            className="hmm-btn hmm-btn-sm topbar-action-btn"
+            aria-label="Realm Overview"
+            onClick={onOpenKingdomOverview}
+          >
+            {isMobile ? <Crown size={16} /> : 'Realm'}
           </button>
         </DelayedTooltip>
         <DelayedTooltip content="Royal Codex & Bestiary (?)">
-          <button className="hmm-btn hmm-btn-sm topbar-action-btn" onClick={onOpenCodex}>
-            Codex
+          <button
+            className="hmm-btn hmm-btn-sm topbar-action-btn"
+            aria-label="Royal Codex"
+            onClick={onOpenCodex}
+          >
+            {isMobile ? <BookOpen size={16} /> : 'Codex'}
           </button>
         </DelayedTooltip>
       </div>
@@ -115,12 +126,20 @@ export const SidebarHUD: React.FC<SidebarHUDProps> = ({
   isAITurn,
 }) => {
   const minimapRef = useRef<HTMLCanvasElement | null>(null);
+  const { isMobile } = useMobileLayout();
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const human = state.players.find((p) => !p.isAI) ?? state.players[0];
   const myHeroes = state.heroes.filter((h) => h.ownerId === human.id);
   const myTowns = state.towns.filter((t) => t.ownerId === human.id);
   const selectedHero = myHeroes.find((h) => h.id === state.selectedHeroId) ?? myHeroes[0] ?? null;
   const eff = selectedHero ? getHeroEffectiveStats(selectedHero) : null;
   const hasAdventureSpell = Boolean(selectedHero?.spells.some((id) => SPELLS[id]?.adventureOnly));
+  const anyTownCanBuild = myTowns.some((t) => !t.builtToday && !isTownMaxedOut(t));
+  const quickTown = myTowns.find((t) => !t.builtToday && !isTownMaxedOut(t)) ?? myTowns[0] ?? null;
+
+  useEffect(() => {
+    if (!isMobile && drawerOpen) setDrawerOpen(false);
+  }, [isMobile, drawerOpen]);
 
   // Render crisp minimap
   useEffect(() => {
@@ -275,17 +294,46 @@ export const SidebarHUD: React.FC<SidebarHUDProps> = ({
       cameraView.tilesW * sx,
       cameraView.tilesH * sy
     );
-  }, [state, cameraView, human]);
+  }, [state, cameraView, human, isMobile, drawerOpen]);
 
-  const handleMinimapClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const tx = Math.floor(((e.clientX - rect.left) / rect.width) * state.width);
-    const ty = Math.floor(((e.clientY - rect.top) / rect.height) * state.height);
+  const jumpFromMinimapPoint = (canvas: HTMLCanvasElement, clientX: number, clientY: number) => {
+    const rect = canvas.getBoundingClientRect();
+    const tx = Math.max(0, Math.min(state.width - 1, Math.floor(((clientX - rect.left) / rect.width) * state.width)));
+    const ty = Math.max(0, Math.min(state.height - 1, Math.floor(((clientY - rect.top) / rect.height) * state.height)));
     onJumpCamera(tx, ty);
   };
 
-  return (
-    <aside className="sidebar-hud">
+  const handleMinimapClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    jumpFromMinimapPoint(e.currentTarget, e.clientX, e.clientY);
+    if (isMobile) setDrawerOpen(false);
+  };
+
+  const sidebarContent = (
+    <>
+      {isMobile && (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 8,
+            flexShrink: 0,
+          }}
+        >
+          <span className="font-heading" style={{ fontSize: 16, fontWeight: 700, color: '#fde047' }}>
+            Command &amp; Map
+          </span>
+          <button
+            className="hmm-btn hmm-btn-sm"
+            aria-label="Close drawer"
+            style={{ padding: '5px 10px' }}
+            onClick={() => setDrawerOpen(false)}
+          >
+            <X size={16} />
+          </button>
+        </div>
+      )}
+
       {/* Pinned Top: Minimap + Action Buttons + Selected Hero */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10, flexShrink: 0 }}>
         {/* Minimap (clean single border, no nested box) */}
@@ -294,12 +342,13 @@ export const SidebarHUD: React.FC<SidebarHUDProps> = ({
           ref={minimapRef}
           onClick={handleMinimapClick}
           style={{
-            width: 204,
-            height: 204,
+            width: isMobile ? 176 : 204,
+            height: isMobile ? 176 : 204,
             display: 'block',
             borderRadius: 4,
             border: '2px solid #8c6724',
             cursor: 'crosshair',
+            touchAction: 'none',
           }}
         />
       </div>
@@ -310,9 +359,12 @@ export const SidebarHUD: React.FC<SidebarHUDProps> = ({
           className="hmm-btn hmm-btn-gold"
           style={{ width: '100%', padding: '9px 14px', fontSize: 19 }}
           disabled={isAITurn}
-          onClick={onEndTurn}
+          onClick={() => {
+            if (isMobile) setDrawerOpen(false);
+            onEndTurn();
+          }}
         >
-          End Turn (E)
+          End Turn{isMobile ? '' : ' (E)'}
         </button>
         <DelayedTooltip
           content={hasPlannedPath ? 'Move selected hero along the planned path (M / Space)' : 'Click a destination tile on the map to plan a route'}
@@ -321,9 +373,12 @@ export const SidebarHUD: React.FC<SidebarHUDProps> = ({
             className={`hmm-btn ${hasPlannedPath ? 'hmm-btn-green' : ''}`}
             style={{ width: '100%', padding: '7px 12px', fontSize: 16 }}
             disabled={!hasPlannedPath || isAITurn}
-            onClick={onMovePlanned}
+            onClick={() => {
+              if (isMobile) setDrawerOpen(false);
+              onMovePlanned();
+            }}
           >
-            Move Along Path (M)
+            Move Along Path{isMobile ? '' : ' (M)'}
           </button>
         </DelayedTooltip>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
@@ -338,7 +393,10 @@ export const SidebarHUD: React.FC<SidebarHUDProps> = ({
               className="hmm-btn hmm-btn-sm"
               style={{ width: '100%', padding: '5px 8px', fontSize: 14, whiteSpace: 'nowrap' }}
               disabled={!hasAdventureSpell || !selectedHero || isAITurn}
-              onClick={onOpenSpellbook}
+              onClick={() => {
+                if (isMobile) setDrawerOpen(false);
+                onOpenSpellbook();
+              }}
             >
               Town Portal
             </button>
@@ -361,7 +419,11 @@ export const SidebarHUD: React.FC<SidebarHUDProps> = ({
                 textOverflow: 'ellipsis',
               }}
               disabled={!adjacentAllyHero || !onOpenExchange || isAITurn}
-              onClick={() => adjacentAllyHero && onOpenExchange?.(adjacentAllyHero.id)}
+              onClick={() => {
+                if (!adjacentAllyHero) return;
+                if (isMobile) setDrawerOpen(false);
+                onOpenExchange?.(adjacentAllyHero.id);
+              }}
             >
               {adjacentAllyHero ? `Trade: ${adjacentAllyHero.name.split(' ')[0]}` : 'Trade Hero'}
             </button>
@@ -376,7 +438,10 @@ export const SidebarHUD: React.FC<SidebarHUDProps> = ({
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           <DelayedTooltip content="Click to open Hero Sheet">
             <div
-              onClick={onOpenHeroModal}
+              onClick={() => {
+                if (isMobile) setDrawerOpen(false);
+                onOpenHeroModal();
+              }}
               style={{ display: 'flex', gap: 10, alignItems: 'center', cursor: 'pointer' }}
             >
               <img
@@ -477,7 +542,13 @@ export const SidebarHUD: React.FC<SidebarHUDProps> = ({
                 key={idx}
                 content={s ? <UnitTooltipContent unitId={s.unitId} count={s.count} /> : null}
               >
-                <div className="army-slot" onClick={onOpenHeroModal}>
+                <div
+                  className="army-slot"
+                  onClick={() => {
+                    if (isMobile) setDrawerOpen(false);
+                    onOpenHeroModal();
+                  }}
+                >
                   {s && (
                     <>
                       <img src={UNITS[s.unitId].sprite} alt={UNITS[s.unitId].name} />
@@ -515,6 +586,7 @@ export const SidebarHUD: React.FC<SidebarHUDProps> = ({
             onClick={() => {
               onSelectHero(h.id);
               onJumpCamera(h.x, h.y);
+              if (isMobile) setDrawerOpen(false);
             }}
             style={{
               width: '100%',
@@ -558,7 +630,10 @@ export const SidebarHUD: React.FC<SidebarHUDProps> = ({
             >
               <button
                 className="hmm-btn hmm-btn-sm"
-                onClick={() => onOpenTown(t.id)}
+                onClick={() => {
+                  if (isMobile) setDrawerOpen(false);
+                  onOpenTown(t.id);
+                }}
                 style={{
                   width: '100%',
                   justifyContent: 'flex-start',
@@ -607,14 +682,152 @@ export const SidebarHUD: React.FC<SidebarHUDProps> = ({
         </DelayedTooltip>
 
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 7 }}>
-          <button className="hmm-btn hmm-btn-sm" style={{ width: '100%' }} onClick={onOpenSaveLoad}>
+          <button
+            className="hmm-btn hmm-btn-sm"
+            style={{ width: '100%' }}
+            onClick={() => {
+              if (isMobile) setDrawerOpen(false);
+              onOpenSaveLoad();
+            }}
+          >
             Save / Load
           </button>
-          <button className="hmm-btn hmm-btn-sm" style={{ width: '100%' }} onClick={onReturnToTitle}>
+          <button
+            className="hmm-btn hmm-btn-sm"
+            style={{ width: '100%' }}
+            onClick={() => {
+              if (isMobile) setDrawerOpen(false);
+              onReturnToTitle();
+            }}
+          >
             Menu
           </button>
         </div>
       </div>
-    </aside>
+    </>
+  );
+
+  if (!isMobile) {
+    return <aside className="sidebar-hud">{sidebarContent}</aside>;
+  }
+
+  return (
+    <>
+      {/* Mobile Floating Bottom Action Dock */}
+      <div className="mobile-hud-dock" role="toolbar" aria-label="Adventure actions">
+        {selectedHero && eff && (
+          <button
+            className="hmm-btn hmm-btn-sm mobile-dock-hero"
+            aria-label={`Open ${selectedHero.name}`}
+            onClick={onOpenHeroModal}
+          >
+            <img
+              src={selectedHero.portrait}
+              alt={selectedHero.name}
+              style={{
+                width: 34,
+                height: 34,
+                borderRadius: 4,
+                border: '1.5px solid #eab308',
+                objectFit: 'cover',
+                flexShrink: 0,
+              }}
+            />
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 3, width: 38, minWidth: 0 }}>
+              <div style={{ height: 5, background: '#111', borderRadius: 3, overflow: 'hidden' }}>
+                <div
+                  style={{
+                    width: `${getDisplayMovement(selectedHero.movement) === 0 ? 0 : Math.min(100, (selectedHero.movement / eff.maxMovement) * 100)}%`,
+                    height: '100%',
+                    background: '#4ade80',
+                  }}
+                />
+              </div>
+              <div style={{ height: 5, background: '#111', borderRadius: 3, overflow: 'hidden' }}>
+                <div
+                  style={{
+                    width: `${Math.min(100, (selectedHero.mana / eff.maxMana) * 100)}%`,
+                    height: '100%',
+                    background: '#38bdf8',
+                  }}
+                />
+              </div>
+            </div>
+          </button>
+        )}
+
+        <button
+          className={`hmm-btn hmm-btn-sm mobile-dock-btn ${hasPlannedPath ? 'hmm-btn-green' : ''}`}
+          disabled={!hasPlannedPath || isAITurn}
+          onClick={onMovePlanned}
+        >
+          <Footprints size={16} />
+          <span>Move</span>
+        </button>
+
+        {adjacentAllyHero && onOpenExchange && (
+          <button
+            className="hmm-btn hmm-btn-sm hmm-btn-green mobile-dock-btn"
+            disabled={isAITurn}
+            onClick={() => onOpenExchange(adjacentAllyHero.id)}
+          >
+            <Users size={16} />
+            <span>Trade</span>
+          </button>
+        )}
+
+        {quickTown && (
+          <button
+            className="hmm-btn hmm-btn-sm mobile-dock-btn"
+            aria-label={`Open ${quickTown.name}`}
+            style={{ position: 'relative' }}
+            onClick={() => onOpenTown(quickTown.id)}
+          >
+            <img
+              src={FACTIONS[quickTown.faction].castleSprite}
+              alt={quickTown.name}
+              style={{ width: 22, height: 22, objectFit: 'contain' }}
+            />
+            <span>Town</span>
+            {anyTownCanBuild && <span className="mobile-badge-dot" aria-hidden="true" />}
+          </button>
+        )}
+
+        <button
+          className="hmm-btn hmm-btn-sm hmm-btn-gold mobile-dock-btn"
+          disabled={isAITurn}
+          onClick={onEndTurn}
+        >
+          <Hourglass size={15} />
+          <span>End</span>
+        </button>
+
+        <button
+          className={`hmm-btn hmm-btn-sm mobile-dock-btn ${drawerOpen ? 'hmm-btn-gold' : ''}`}
+          aria-label="Open map and command drawer"
+          style={{ position: 'relative' }}
+          onClick={() => setDrawerOpen((v) => !v)}
+        >
+          <MapIcon size={16} />
+          <span>Map</span>
+          {hasAdventureSpell && !drawerOpen && <span className="mobile-badge-dot" style={{ background: '#38bdf8' }} />}
+        </button>
+      </div>
+
+      {/* Slide-Out Command & Minimap Drawer */}
+      {drawerOpen && (
+        <div
+          className="mobile-drawer-backdrop"
+          onClick={() => setDrawerOpen(false)}
+        >
+          <aside
+            className="sidebar-hud mobile-drawer-panel"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {sidebarContent}
+          </aside>
+        </div>
+      )}
+    </>
   );
 };

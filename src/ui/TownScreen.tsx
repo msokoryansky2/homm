@@ -1,4 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { BookOpen, Maximize2, Minimize2 } from 'lucide-react';
 import { FACTIONS, getTownBuildings } from '../engine/data/factions';
 import { SPELLS } from '../engine/data/spells';
 import {
@@ -23,6 +24,7 @@ import {
 import { BuildingId, GameState, ResourceType, Town } from '../engine/types';
 import { DelayedTooltip, UnitTooltipContent } from './DelayedTooltip';
 import { getCachedImage } from './imageCache';
+import { useMobileLayout } from './useMobile';
 import {
   getFactionBuildingSprites,
   getVisibleTownBuildings,
@@ -54,7 +56,7 @@ interface TownScreenProps {
   onSplitStack: (kind: 'garrison' | 'visiting', idx: number, mode?: 'half' | 'one') => void;
 }
 
-type TownTab = 'recruit' | 'build' | 'tavern' | 'market' | 'mage';
+type TownTab = 'recruit' | 'build' | 'army' | 'tavern' | 'market' | 'mage';
 
 export const TownScreen: React.FC<TownScreenProps> = ({
   state,
@@ -80,7 +82,9 @@ export const TownScreen: React.FC<TownScreenProps> = ({
   const townIdx = town ? myTowns.findIndex((t) => t.id === town.id) : -1;
   const canCycleTowns = myTowns.length > 1 && Boolean(onSelectTown);
 
+  const { isMobile } = useMobileLayout();
   const [tab, setTab] = useState<TownTab>('recruit');
+  const [panoramaExpanded, setPanoramaExpanded] = useState(false);
   const [selectedSlot, setSelectedSlot] = useState<{ kind: 'garrison' | 'visiting'; idx: number } | null>(null);
   const [dragOverSlot, setDragOverSlot] = useState<{ kind: 'garrison' | 'visiting'; idx: number } | null>(null);
   const dragSourceRef = useRef<{ kind: 'garrison' | 'visiting'; idx: number } | null>(null);
@@ -102,10 +106,11 @@ export const TownScreen: React.FC<TownScreenProps> = ({
   // If switching to a town that lacks the currently open building tab, fall back to Recruit
   useEffect(() => {
     if (!town) return;
-    if (tab === 'tavern' && !town.buildings.includes('tavern')) setTab('recruit');
+    if (!isMobile && tab === 'army') setTab('recruit');
+    else if (tab === 'tavern' && !town.buildings.includes('tavern')) setTab('recruit');
     else if (tab === 'market' && !town.buildings.includes('marketplace')) setTab('recruit');
     else if (tab === 'mage' && !town.buildings.some((b) => b.startsWith('mage_guild_'))) setTab('recruit');
-  }, [townId, town, tab]);
+  }, [townId, town, tab, isMobile]);
 
   const cycleTown = (delta: number) => {
     if (!canCycleTowns || !onSelectTown || townIdx < 0) return;
@@ -137,13 +142,17 @@ export const TownScreen: React.FC<TownScreenProps> = ({
     const updateScale = () => {
       const w = el.clientWidth || 1280;
       const h = el.clientHeight || 520;
-      setStageScale(Math.max(w / 1280, h / 720));
+      if (isMobile && panoramaExpanded) {
+        setStageScale(Math.min(w / 1280, h / 720));
+      } else {
+        setStageScale(Math.max(w / 1280, h / 720));
+      }
     };
     updateScale();
     const ro = new ResizeObserver(updateScale);
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [isMobile, panoramaExpanded]);
 
   const handleConstruct = (bid: BuildingId) => {
     onBuild(townId, bid);
@@ -281,15 +290,15 @@ export const TownScreen: React.FC<TownScreenProps> = ({
         : 0;
 
   return (
-    <div className="town-overlay">
+    <div className={`town-overlay ${isMobile && panoramaExpanded ? 'town-mobile-expanded' : ''}`}>
       {/* Top Bar */}
-      <div className="resource-topbar">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+      <div className="resource-topbar town-topbar">
+        <div className="town-topbar-title">
           {canCycleTowns && (
             <DelayedTooltip content="Previous Town (←)">
               <button
                 className="hmm-btn hmm-btn-sm"
-                style={{ padding: '4px 10px', fontSize: 15 }}
+                style={{ padding: isMobile ? '3px 7px' : '4px 10px', fontSize: isMobile ? 13 : 15, flexShrink: 0 }}
                 onClick={() => cycleTown(-1)}
                 aria-label="Previous Town"
               >
@@ -297,14 +306,22 @@ export const TownScreen: React.FC<TownScreenProps> = ({
               </button>
             </DelayedTooltip>
           )}
-          <span className="font-display" style={{ fontSize: 20, color: '#fde047', whiteSpace: 'nowrap' }}>
+          <span
+            className="font-display"
+            style={{
+              fontSize: isMobile ? 16 : 20,
+              color: '#fde047',
+              whiteSpace: 'nowrap',
+              flexShrink: 0,
+            }}
+          >
             {town.name}
           </span>
           {canCycleTowns && (
             <DelayedTooltip content="Next Town (→)">
               <button
                 className="hmm-btn hmm-btn-sm"
-                style={{ padding: '4px 10px', fontSize: 15 }}
+                style={{ padding: isMobile ? '3px 7px' : '4px 10px', fontSize: isMobile ? 13 : 15, flexShrink: 0 }}
                 onClick={() => cycleTown(1)}
                 aria-label="Next Town"
               >
@@ -312,42 +329,52 @@ export const TownScreen: React.FC<TownScreenProps> = ({
               </button>
             </DelayedTooltip>
           )}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginLeft: 4 }}>
-            {RESOURCE_TYPES.map((rt) => (
-              <DelayedTooltip key={rt} content={`${RESOURCE_META[rt].label}: ${player.resources[rt].toLocaleString()}`}>
-                <div className="resource-pill">
-                  <img
-                    src={RESOURCE_META[rt].sprite}
-                    alt={RESOURCE_META[rt].label}
-                    style={{ width: 22, height: 22, objectFit: 'contain', flexShrink: 0 }}
-                  />
-                  <span>{player.resources[rt].toLocaleString()}</span>
-                </div>
-              </DelayedTooltip>
-            ))}
-          </div>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 96px)', gap: 7, flexShrink: 0 }}>
+        <div className="topbar-resources town-topbar-resources">
+          {RESOURCE_TYPES.map((rt) => (
+            <DelayedTooltip key={rt} content={`${RESOURCE_META[rt].label}: ${player.resources[rt].toLocaleString()}`}>
+              <div className="resource-pill">
+                <img
+                  src={RESOURCE_META[rt].sprite}
+                  alt={RESOURCE_META[rt].label}
+                  className="resource-pill-icon"
+                />
+                <span>{player.resources[rt].toLocaleString()}</span>
+              </div>
+            </DelayedTooltip>
+          ))}
+        </div>
+
+        <div className="town-topbar-actions">
           <DelayedTooltip content="Royal Codex & Bestiary (?)">
-            <button className="hmm-btn hmm-btn-sm" style={{ width: '100%' }} onClick={onOpenCodex}>
-              Codex
+            <button
+              className="hmm-btn hmm-btn-sm"
+              aria-label="Royal Codex"
+              style={isMobile ? { padding: '4px 8px' } : { width: 96 }}
+              onClick={onOpenCodex}
+            >
+              {isMobile ? <BookOpen size={15} /> : 'Codex'}
             </button>
           </DelayedTooltip>
           <DelayedTooltip content="Return to map (Esc)">
-            <button className="hmm-btn hmm-btn-gold hmm-btn-sm" style={{ width: '100%' }} onClick={onClose}>
+            <button
+              className="hmm-btn hmm-btn-gold hmm-btn-sm"
+              style={isMobile ? { padding: '4px 10px', fontSize: 13 } : { width: 96 }}
+              onClick={onClose}
+            >
               Exit
             </button>
           </DelayedTooltip>
         </div>
       </div>
 
-      {/* Center Dynamic Growing Town Panorama — empty landscape + ONLY constructed Nano Banana buildings! */}
+      {/* Center Dynamic Growing Town Panorama — empty landscape + ONLY constructed buildings! */}
       <div className="town-panorama" ref={panoramaRef}>
         <div
           className="town-scene-stage"
           style={{
-            transform: `translate(-50%, -53%) scale(${stageScale})`,
+            transform: `translate(-50%, ${isMobile && panoramaExpanded ? '-50%' : '-53%'}) scale(${stageScale})`,
           }}
         >
           <img className="backdrop" src={emptyBackdrop} alt={town.name} draggable={false} decoding="sync" />
@@ -396,6 +423,7 @@ export const TownScreen: React.FC<TownScreenProps> = ({
                     }
                   }}
                   onClick={() => {
+                    if (isMobile && panoramaExpanded) setPanoramaExpanded(false);
                     if (b.dwellingTier) setTab('recruit');
                     else if (b.id === 'tavern') setTab('tavern');
                     else if (b.id === 'marketplace') setTab('market');
@@ -440,23 +468,28 @@ export const TownScreen: React.FC<TownScreenProps> = ({
           }}
         />
 
-        {/* Floating Tab Switcher at Bottom of Panorama — uniform width tabs! */}
-        <div
-          style={{
-            position: 'absolute',
-            bottom: 10,
-            left: '50%',
-            transform: 'translateX(-50%)',
-            display: 'grid',
-            gridTemplateColumns: 'repeat(5, 130px)',
-            gap: 8,
-            padding: '6px 10px',
-            borderRadius: 8,
-            background: 'rgba(20, 13, 8, 0.88)',
-            border: '1.5px solid #a1792c',
-            zIndex: 820,
-          }}
-        >
+        {/* Mobile Expand / Collapse Town Panorama Toggle */}
+        {isMobile && (
+          <button
+            className="hmm-btn hmm-btn-sm"
+            onClick={() => setPanoramaExpanded((v) => !v)}
+            style={{
+              position: 'absolute',
+              top: 8,
+              right: 8,
+              zIndex: 830,
+              padding: '4px 9px',
+              fontSize: 12,
+              gap: 5,
+            }}
+          >
+            {panoramaExpanded ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+            <span>{panoramaExpanded ? 'Manage' : 'View Town'}</span>
+          </button>
+        )}
+
+        {/* Floating Tab Switcher at Bottom of Panorama */}
+        <div className="town-tab-bar">
           {(() => {
             const townMaxed = isTownMaxedOut(town);
             const hasTavern = town.buildings.includes('tavern');
@@ -470,6 +503,7 @@ export const TownScreen: React.FC<TownScreenProps> = ({
                 disabled: false,
                 tip: null,
               },
+              ...(isMobile ? [{ id: 'army' as TownTab, label: 'Army', disabled: false, tip: null }] : []),
               {
                 id: 'tavern',
                 label: 'Tavern',
@@ -484,7 +518,7 @@ export const TownScreen: React.FC<TownScreenProps> = ({
               },
               {
                 id: 'mage',
-                label: 'Mage Guild',
+                label: isMobile ? 'Mage' : 'Mage Guild',
                 disabled: !hasMage,
                 tip: hasMage ? null : 'Build a Mage Guild first to view spells',
               },
@@ -496,8 +530,11 @@ export const TownScreen: React.FC<TownScreenProps> = ({
                   className={`hmm-btn hmm-btn-sm ${
                     tab === id ? 'hmm-btn-gold' : id === 'build' && townMaxed ? 'hmm-btn-green' : ''
                   }`}
-                  style={{ width: '100%' }}
-                  onClick={() => setTab(id)}
+                  style={{ width: '100%', whiteSpace: 'nowrap' }}
+                  onClick={() => {
+                    if (isMobile && panoramaExpanded) setPanoramaExpanded(false);
+                    setTab(id);
+                  }}
                 >
                   {label}
                 </button>
@@ -508,11 +545,13 @@ export const TownScreen: React.FC<TownScreenProps> = ({
       </div>
 
       {/* Bottom Command Deck: Clean Split Layout (no nested box-in-box borders) */}
+      {!(isMobile && panoramaExpanded) && (
       <div className="town-command-deck">
         {/* Left: Active Tab Content */}
-        <div className="custom-scroll" style={{ overflowY: 'auto', minHeight: 0, paddingRight: 6 }}>
+        {(!isMobile || tab !== 'army') && (
+        <div className="custom-scroll" style={{ overflowY: 'auto', minHeight: 0, paddingRight: isMobile ? 2 : 6 }}>
           {tab === 'recruit' && (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(235px, 1fr))', gap: 10 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'repeat(auto-fill, minmax(210px, 1fr))' : 'repeat(auto-fill, minmax(235px, 1fr))', gap: isMobile ? 8 : 10 }}>
               {unitIds.map((uId, idx) => {
                 const u = UNITS[uId];
                 const dwId = `dwelling_${idx + 1}` as BuildingId;
@@ -789,7 +828,7 @@ export const TownScreen: React.FC<TownScreenProps> = ({
                   Move {visitingHero.name} outside the town gate before hiring a new Hero.
                 </div>
               ) : (
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'repeat(auto-fill, minmax(200px, 1fr))' : 'repeat(3, 1fr)', gap: 10 }}>
                   {(player.retreatedHeroes ?? []).map((rh) => (
                     <div
                       key={rh.id}
@@ -880,13 +919,20 @@ export const TownScreen: React.FC<TownScreenProps> = ({
                 const stepCounts = [1, 5, 10];
                 return (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: '4px 6px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
+                    <div style={{ display: 'flex', alignItems: isMobile ? 'stretch' : 'center', flexDirection: isMobile ? 'column' : 'row', gap: isMobile ? 10 : 14, flexWrap: 'wrap' }}>
                       {/* Pay With */}
-                      <div>
+                      <div style={{ width: isMobile ? '100%' : undefined }}>
                         <div style={{ fontSize: 13, color: '#e5d4b3', fontWeight: 700, marginBottom: 5 }}>
                           Pay With
                         </div>
-                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 68px)', gap: 5 }}>
+                        <div
+                          style={{
+                            display: 'grid',
+                            gridTemplateColumns: isMobile ? 'repeat(auto-fill, minmax(58px, 1fr))' : 'repeat(7, 68px)',
+                            gap: 5,
+                            width: isMobile ? '100%' : undefined,
+                          }}
+                        >
                           {RESOURCE_TYPES.map((r) => (
                             <DelayedTooltip key={r} content={`Pay with ${RESOURCE_META[r].label} (Owned: ${player.resources[r].toLocaleString()})`}>
                               <button
@@ -918,10 +964,10 @@ export const TownScreen: React.FC<TownScreenProps> = ({
                         </div>
                       </div>
 
-                      <div style={{ fontSize: 22, color: '#d4af37', alignSelf: 'center', paddingTop: 18 }}>➔</div>
+                      {!isMobile && <div style={{ fontSize: 22, color: '#d4af37', alignSelf: 'center', paddingTop: 18 }}>➔</div>}
 
                       {/* Receive (each tile displays its live exchange rate!) */}
-                      <div>
+                      <div style={{ width: isMobile ? '100%' : undefined }}>
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 5 }}>
                           <span style={{ fontSize: 13, color: '#e5d4b3', fontWeight: 700 }}>
                             Receive
@@ -934,7 +980,14 @@ export const TownScreen: React.FC<TownScreenProps> = ({
                             </DelayedTooltip>
                           )}
                         </div>
-                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 82px)', gap: 5 }}>
+                        <div
+                          style={{
+                            display: 'grid',
+                            gridTemplateColumns: isMobile ? 'repeat(auto-fill, minmax(68px, 1fr))' : 'repeat(6, 82px)',
+                            gap: 5,
+                            width: isMobile ? '100%' : undefined,
+                          }}
+                        >
                           {RESOURCE_TYPES.filter((r) => r !== sellRes).map((r) => {
                             const rate = getMarketUnitRate(state, player, sellRes, r);
                             const isSelected = effectiveBuy === r;
@@ -990,9 +1043,10 @@ export const TownScreen: React.FC<TownScreenProps> = ({
                             key={steps}
                             className="hmm-btn hmm-btn-gold hmm-btn-sm"
                             style={{
-                              minWidth: 168,
-                              fontSize: 14,
-                              padding: '6px 12px',
+                              minWidth: isMobile ? 128 : 168,
+                              flex: isMobile ? '1 1 128px' : undefined,
+                              fontSize: isMobile ? 13 : 14,
+                              padding: '6px 10px',
                               display: 'inline-flex',
                               alignItems: 'center',
                               justifyContent: 'center',
@@ -1030,7 +1084,7 @@ export const TownScreen: React.FC<TownScreenProps> = ({
                   Build Mage Guild Level 1 to unlock spells and automatic Mana refills!
                 </div>
               ) : (
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'repeat(auto-fill, minmax(170px, 1fr))' : 'repeat(3, 1fr)', gap: 8 }}>
                   {town.mageGuildSpells
                     .filter((sid) => SPELLS[sid].level <= maxGuildLv)
                     .map((sid) => {
@@ -1058,8 +1112,10 @@ export const TownScreen: React.FC<TownScreenProps> = ({
             </div>
           )}
         </div>
+        )}
 
-        {/* Right: Garrison & Visiting Hero Army Exchange — clean borderless divider */}
+        {/* Right (or full Army tab on mobile): Garrison & Visiting Hero Army Exchange */}
+        {(!isMobile || tab === 'army') && (
         <div className="town-army-panel custom-scroll">
           <div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', minHeight: 24, marginBottom: 5 }}>
@@ -1184,6 +1240,18 @@ export const TownScreen: React.FC<TownScreenProps> = ({
                         : null;
                   return (
                     <>
+                      {isMobile && visitingHero && (
+                        <button
+                          className="hmm-btn hmm-btn-green hmm-btn-sm"
+                          style={{ padding: '3px 8px', fontSize: 12, whiteSpace: 'nowrap' }}
+                          onClick={() => {
+                            onQuickTransfer(selectedSlot.kind, selectedSlot.idx);
+                            setSelectedSlot(null);
+                          }}
+                        >
+                          {selectedSlot.kind === 'garrison' ? 'To Hero' : 'To Town'}
+                        </button>
+                      )}
                       <DelayedTooltip content={splitTip ?? 'Split selected stack in half'}>
                         <button
                           className="hmm-btn hmm-btn-sm"
@@ -1278,7 +1346,9 @@ export const TownScreen: React.FC<TownScreenProps> = ({
             </div>
           </div>
         </div>
+        )}
       </div>
+      )}
     </div>
   );
 };

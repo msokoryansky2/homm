@@ -5,6 +5,7 @@ import { UNITS } from '../engine/data/units';
 import { getHeroEffectiveStats } from '../engine/helpers';
 import { ArtifactSlot, Hero } from '../engine/types';
 import { DelayedTooltip, UnitTooltipContent } from './DelayedTooltip';
+import { useMobileLayout } from './useMobile';
 
 interface HeroExchangeModalProps {
   heroA: Hero;
@@ -48,6 +49,7 @@ export const HeroExchangeModal: React.FC<HeroExchangeModalProps> = ({
   onOpenCodex,
   onClose,
 }) => {
+  const { isMobile } = useMobileLayout();
   const [selectedSlot, setSelectedSlot] = useState<{ side: 'a' | 'b'; idx: number } | null>(null);
   const [dragOverSlot, setDragOverSlot] = useState<{ side: 'a' | 'b'; idx: number } | null>(null);
   const dragSourceRef = useRef<{ side: 'a' | 'b'; idx: number } | null>(null);
@@ -120,7 +122,19 @@ export const HeroExchangeModal: React.FC<HeroExchangeModalProps> = ({
                     ? 'No empty slot available'
                     : null;
               return (
-                <div style={{ display: 'flex', gap: 5, flexShrink: 0 }}>
+                <div style={{ display: 'flex', gap: 5, flexShrink: 0, flexWrap: 'wrap' }}>
+                  {isMobile && (
+                    <button
+                      className="hmm-btn hmm-btn-green hmm-btn-sm"
+                      style={{ padding: '2px 8px', fontSize: 11 }}
+                      onClick={() => {
+                        onQuickTransferStack(side, selectedSlot.idx);
+                        setSelectedSlot(null);
+                      }}
+                    >
+                      Transfer
+                    </button>
+                  )}
                   <DelayedTooltip content={splitTip ?? 'Split selected stack in half'}>
                     <button
                       className="hmm-btn hmm-btn-sm"
@@ -401,28 +415,30 @@ export const HeroExchangeModal: React.FC<HeroExchangeModalProps> = ({
         }}
         onClick={(e) => e.stopPropagation()}
       >
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <div>
-            <h2 className="font-display" style={{ margin: 0, fontSize: 21, color: '#fde047' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <div style={{ minWidth: 0 }}>
+            <h2 className="font-display" style={{ margin: 0, fontSize: isMobile ? 17 : 21, color: '#fde047' }}>
               Hero Exchange — {heroA.name} &amp; {heroB.name}
             </h2>
-            <div style={{ fontSize: 13, color: '#c2b08e' }}>
-              Transfer troops and artifacts between your heroes (each hero must keep at least 1 unit stack)
-            </div>
+            {!isMobile && (
+              <div style={{ fontSize: 13, color: '#c2b08e' }}>
+                Transfer troops and artifacts between your heroes (each hero must keep at least 1 unit stack)
+              </div>
+            )}
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 128px)', gap: 8 }}>
+          <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
             <DelayedTooltip content="Royal Codex & Bestiary (?)">
-              <button className="hmm-btn hmm-btn-sm" style={{ width: '100%' }} onClick={onOpenCodex}>
+              <button className="hmm-btn hmm-btn-sm" style={{ width: isMobile ? 'auto' : 128 }} onClick={onOpenCodex}>
                 Codex
               </button>
             </DelayedTooltip>
-            <button className="hmm-btn hmm-btn-gold hmm-btn-sm" style={{ width: '100%' }} onClick={onClose}>
+            <button className="hmm-btn hmm-btn-gold hmm-btn-sm" style={{ width: isMobile ? 'auto' : 128 }} onClick={onClose}>
               Done
             </button>
           </div>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 14, alignItems: 'start' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'repeat(2, minmax(0, 1fr))', gap: 14, alignItems: 'start' }}>
           {renderHeroColumn('a', heroA, effA)}
           {renderHeroColumn('b', heroB, effB)}
         </div>

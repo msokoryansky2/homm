@@ -8,6 +8,7 @@ import { RESOURCE_META } from '../engine/helpers';
 import { BuildingId, FactionId, ResourceType } from '../engine/types';
 import { DelayedTooltip } from './DelayedTooltip';
 import { getTownBuildingSprite, getVisibleTownBuildings, TOWN_EMPTY_BACKDROPS } from './townLayouts';
+import { useMobileLayout } from './useMobile';
 
 type CodexTab = 'creatures' | 'compare' | 'factions' | 'spells' | 'skills' | 'artifacts' | 'guide';
 type SortKey = 'tier' | 'attack' | 'defense' | 'hp' | 'speed' | 'gold' | 'growth';
@@ -17,6 +18,7 @@ interface EncyclopediaModalProps {
 }
 
 export const EncyclopediaModal: React.FC<EncyclopediaModalProps> = ({ onClose }) => {
+  const { isMobile } = useMobileLayout();
   const [tab, setTab] = useState<CodexTab>('creatures');
   const [factionFilter, setFactionFilter] = useState<FactionId | 'all'>('all');
   const [sortBy, setSortBy] = useState<SortKey>('tier');
@@ -66,40 +68,58 @@ export const EncyclopediaModal: React.FC<EncyclopediaModalProps> = ({ onClose })
       <div
         className="hmm-panel"
         style={{
-          width: 'min(1320px, 97vw)',
-          height: 'min(93vh, 920px)',
-          padding: 24,
+          width: isMobile ? '98vw' : 'min(1320px, 97vw)',
+          height: isMobile ? '94dvh' : 'min(93vh, 920px)',
+          padding: isMobile ? 12 : 24,
           display: 'grid',
           gridTemplateRows: 'auto auto 1fr',
-          gap: 16,
+          gap: isMobile ? 10 : 16,
           overflow: 'hidden',
         }}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 14 }}>
-          <div>
-            <h2 className="font-display" style={{ margin: 0, fontSize: 32, color: '#fde047' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+          <div style={{ minWidth: 0 }}>
+            <h2 className="font-display" style={{ margin: 0, fontSize: isMobile ? 20 : 32, color: '#fde047' }}>
               Royal Codex &amp; Bestiary
             </h2>
-            <div style={{ fontSize: 19, color: '#d8c5a0', marginTop: 2 }}>
-              Creatures, kingdoms, spells, hero skills, artifacts, and rules of the realm
-            </div>
+            {!isMobile && (
+              <div style={{ fontSize: 19, color: '#d8c5a0', marginTop: 2 }}>
+                Creatures, kingdoms, spells, hero skills, artifacts, and rules of the realm
+              </div>
+            )}
           </div>
-          <button className="hmm-btn hmm-btn-gold" style={{ fontSize: 18, padding: '10px 22px' }} onClick={onClose}>
+          <button
+            className="hmm-btn hmm-btn-gold"
+            style={{ fontSize: isMobile ? 14 : 18, padding: isMobile ? '6px 14px' : '10px 22px', flexShrink: 0 }}
+            onClick={onClose}
+          >
             Close
           </button>
         </div>
 
-        {/* Section Tabs — uniform equal width */}
+        {/* Section Tabs — equal width on desktop, horizontally scrollable on mobile */}
         <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(7, 1fr)',
-            gap: 8,
-            borderBottom: '2px solid #7d5d24',
-            paddingBottom: 12,
-          }}
+          className={isMobile ? 'codex-tabs-mobile' : undefined}
+          style={
+            isMobile
+              ? {
+                  display: 'flex',
+                  gap: 6,
+                  overflowX: 'auto',
+                  borderBottom: '2px solid #7d5d24',
+                  paddingBottom: 8,
+                  WebkitOverflowScrolling: 'touch',
+                }
+              : {
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(7, 1fr)',
+                  gap: 8,
+                  borderBottom: '2px solid #7d5d24',
+                  paddingBottom: 12,
+                }
+          }
         >
           {(
             [
@@ -115,7 +135,11 @@ export const EncyclopediaModal: React.FC<EncyclopediaModalProps> = ({ onClose })
             <button
               key={id}
               className={`hmm-btn ${tab === id ? 'hmm-btn-gold' : ''}`}
-              style={{ fontSize: 17, padding: '9px 8px', width: '100%', whiteSpace: 'nowrap' }}
+              style={
+                isMobile
+                  ? { fontSize: 13, padding: '6px 11px', flexShrink: 0, whiteSpace: 'nowrap' }
+                  : { fontSize: 17, padding: '9px 8px', width: '100%', whiteSpace: 'nowrap' }
+              }
               onClick={() => setTab(id)}
             >
               {label}

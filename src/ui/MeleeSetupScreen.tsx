@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { BookOpen, Shuffle } from 'lucide-react';
 import { ALL_ARTIFACT_IDS, ARTIFACTS } from '../engine/data/artifacts';
 import { FACTIONS, FACTION_LIST } from '../engine/data/factions';
 import { SECONDARY_SKILLS, SKILL_RANK_NAMES } from '../engine/data/skills';
@@ -33,6 +34,7 @@ import {
 import { ArtifactSlot, DifficultyOption, FactionId, SecondarySkillId, SkillLevel, SpellId } from '../engine/types';
 import { DelayedTooltip, UnitTooltipContent } from './DelayedTooltip';
 import { MusicControl } from './MusicControl';
+import { useMobileLayout } from './useMobile';
 
 interface MeleeSetupScreenProps {
   config: MeleeConfig;
@@ -90,6 +92,7 @@ export const MeleeSetupScreen: React.FC<MeleeSetupScreenProps> = ({
   onOpenCodex,
   onBack,
 }) => {
+  const { isMobile } = useMobileLayout();
   const [preset, setPreset] = useState<MeleePowerPreset>('midgame');
   const [picker, setPicker] = useState<ActivePicker>(null);
 
@@ -859,7 +862,7 @@ export const MeleeSetupScreen: React.FC<MeleeSetupScreenProps> = ({
         inset: 0,
         zIndex: 45,
         display: 'grid',
-        gridTemplateRows: '58px auto 1fr 72px',
+        gridTemplateRows: isMobile ? '48px 1fr 58px' : '58px auto 1fr 72px',
         background: '#0d0906',
         overflow: 'hidden',
       }}
@@ -887,18 +890,19 @@ export const MeleeSetupScreen: React.FC<MeleeSetupScreenProps> = ({
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          padding: '0 20px',
+          padding: isMobile ? '0 10px' : '0 20px',
           background: 'rgba(18, 12, 7, 0.9)',
           borderBottom: '1.5px solid rgba(154, 116, 32, 0.55)',
-          gap: 14,
+          gap: isMobile ? 8 : 14,
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 18, minWidth: 0 }}>
-          <h1 className="font-display" style={{ margin: 0, fontSize: 25, color: '#fde047', whiteSpace: 'nowrap' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? 8 : 18, minWidth: 0 }}>
+          <h1 className="font-display" style={{ margin: 0, fontSize: isMobile ? 18 : 25, color: '#fde047', whiteSpace: 'nowrap' }}>
             Melee Arena
           </h1>
 
           {/* Live Power Balance Bar */}
+          {!isMobile && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 210 }}>
             <span style={{ fontSize: 13, color: '#93c5fd', fontWeight: 700 }}>{playerPct}%</span>
             <div
@@ -922,29 +926,53 @@ export const MeleeSetupScreen: React.FC<MeleeSetupScreenProps> = ({
             </div>
             <span style={{ fontSize: 13, color: '#fca5a5', fontWeight: 700 }}>{100 - playerPct}%</span>
           </div>
+          )}
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? 5 : 8, flexShrink: 0 }}>
           <MusicControl />
           <DelayedTooltip content="Randomize literally everything: battle type, terrain/walls, scale, factions, heroes, gear, spells & armies.">
             <button
               className="hmm-btn hmm-btn-sm"
-              style={{ width: 162, whiteSpace: 'nowrap' }}
+              aria-label="Randomize All"
+              style={isMobile ? { padding: '5px 8px' } : { width: 162, whiteSpace: 'nowrap' }}
               onClick={handleRandomizeEverything}
             >
-              Randomize All
+              {isMobile ? <Shuffle size={15} /> : 'Randomize All'}
             </button>
           </DelayedTooltip>
-          <button className="hmm-btn hmm-btn-sm" style={{ width: 96, whiteSpace: 'nowrap' }} onClick={onOpenCodex}>
-            Codex
+          <button
+            className="hmm-btn hmm-btn-sm"
+            aria-label="Royal Codex"
+            style={isMobile ? { padding: '5px 8px' } : { width: 96, whiteSpace: 'nowrap' }}
+            onClick={onOpenCodex}
+          >
+            {isMobile ? <BookOpen size={15} /> : 'Codex'}
           </button>
-          <button className="hmm-btn hmm-btn-sm" style={{ width: 96, whiteSpace: 'nowrap' }} onClick={onBack}>
+          <button
+            className="hmm-btn hmm-btn-sm"
+            style={isMobile ? { padding: '5px 10px', fontSize: 13 } : { width: 96, whiteSpace: 'nowrap' }}
+            onClick={onBack}
+          >
             Back
           </button>
         </div>
       </div>
 
-      {/* Battle Configuration Strip */}
+      {/* Battle Configuration Strip + Loadout Grid (single scrollable middle on mobile) */}
+      <div
+        style={
+          isMobile
+            ? {
+                position: 'relative',
+                zIndex: 2,
+                overflowY: 'auto',
+                display: 'flex',
+                flexDirection: 'column',
+              }
+            : { display: 'contents' }
+        }
+      >
       <div
         style={{
           position: 'relative',
@@ -952,19 +980,19 @@ export const MeleeSetupScreen: React.FC<MeleeSetupScreenProps> = ({
           display: 'flex',
           justifyContent: 'center',
           alignItems: 'flex-end',
-          gap: 22,
-          padding: '10px 18px',
+          gap: isMobile ? 10 : 22,
+          padding: isMobile ? '8px 10px' : '10px 18px',
           background: 'rgba(14, 9, 6, 0.72)',
           borderBottom: '1px solid rgba(154, 116, 32, 0.3)',
           flexWrap: 'wrap',
         }}
       >
         {/* Battle Type */}
-        <div>
+        <div style={{ width: isMobile ? '100%' : undefined }}>
           <div className="font-heading" style={labelStyle}>
             Battle Type
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 134px)', gap: 6 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'repeat(3, minmax(0, 1fr))' : 'repeat(3, 134px)', gap: 6 }}>
             {BATTLE_TYPE_OPTIONS.map((opt) => (
               <DelayedTooltip key={opt.id} content={opt.desc}>
                 <button
@@ -979,9 +1007,9 @@ export const MeleeSetupScreen: React.FC<MeleeSetupScreenProps> = ({
           </div>
         </div>
 
-        {/* Terrain OR Fortification — fixed width so toggling Pitch vs Siege never shifts controls */}
+        {/* Terrain OR Fortification — fixed width on desktop so toggling Pitch vs Siege never shifts controls */}
         {config.battleType === 'pitch' ? (
-          <div style={{ width: 378 }}>
+          <div style={{ width: isMobile ? '100%' : 378 }}>
             <div className="font-heading" style={labelStyle}>
               Battlefield
             </div>
@@ -999,7 +1027,7 @@ export const MeleeSetupScreen: React.FC<MeleeSetupScreenProps> = ({
             </div>
           </div>
         ) : (
-          <div style={{ width: 378 }}>
+          <div style={{ width: isMobile ? '100%' : 378 }}>
             <div className="font-heading" style={labelStyle}>
               Fortification
             </div>
@@ -1020,11 +1048,11 @@ export const MeleeSetupScreen: React.FC<MeleeSetupScreenProps> = ({
         )}
 
         {/* AI Difficulty */}
-        <div>
+        <div style={{ width: isMobile ? '100%' : undefined }}>
           <div className="font-heading" style={labelStyle}>
             AI Difficulty
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 82px)', gap: 6 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'repeat(4, minmax(0, 1fr))' : 'repeat(4, 82px)', gap: 6 }}>
             {DIFFICULTY_OPTIONS.map((d) => (
               <DelayedTooltip key={d.id} content={d.desc}>
                 <button
@@ -1040,11 +1068,11 @@ export const MeleeSetupScreen: React.FC<MeleeSetupScreenProps> = ({
         </div>
 
         {/* Quick Army Scale */}
-        <div>
+        <div style={{ width: isMobile ? '100%' : undefined }}>
           <div className="font-heading" style={labelStyle}>
             Army Scale
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 102px)', gap: 6 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'repeat(3, minmax(0, 1fr))' : 'repeat(3, 102px)', gap: 6 }}>
             {PRESET_OPTIONS.map((p) => (
               <DelayedTooltip key={p.id} content={p.desc}>
                 <button
@@ -1065,16 +1093,17 @@ export const MeleeSetupScreen: React.FC<MeleeSetupScreenProps> = ({
         style={{
           position: 'relative',
           zIndex: 2,
-          overflowY: 'auto',
-          padding: '14px 18px',
+          overflowY: isMobile ? 'visible' : 'auto',
+          padding: isMobile ? '10px 10px' : '14px 18px',
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(490px, 1fr))',
-          gap: 16,
+          gridTemplateColumns: isMobile ? '1fr' : 'repeat(auto-fit, minmax(490px, 1fr))',
+          gap: isMobile ? 12 : 16,
           alignItems: 'start',
         }}
       >
         {renderSideColumn('player')}
         {renderSideColumn('enemy')}
+      </div>
       </div>
 
       {/* Bottom Launch Bar */}
