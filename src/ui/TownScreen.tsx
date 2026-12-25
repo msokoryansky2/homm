@@ -27,6 +27,7 @@ import { getCachedImage } from './imageCache';
 import { useMobileLayout } from './useMobile';
 import {
   getFactionBuildingSprites,
+  getTownBuildingSprite,
   getVisibleTownBuildings,
   TOWN_EMPTY_BACKDROPS,
 } from './townLayouts';
@@ -687,7 +688,9 @@ export const TownScreen: React.FC<TownScreenProps> = ({
               <div
                 style={{
                   display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fill, minmax(245px, 1fr))',
+                  gridTemplateColumns: isMobile
+                    ? 'repeat(auto-fill, minmax(260px, 1fr))'
+                    : 'repeat(auto-fill, minmax(275px, 1fr))',
                   gridAutoRows: '1fr',
                   gap: 9,
                 }}
@@ -709,6 +712,37 @@ export const TownScreen: React.FC<TownScreenProps> = ({
                   const cardReason = isUpgradeCard ? upgCheck?.reason : check.reason;
                   const affordable = canAfford(player.resources, cardCost);
                   const fullyDone = built && !isUpgradeCard;
+                  const missingPrereq = !isUpgradeCard && !built && b.requires.some((r) => !town.buildings.includes(r));
+                  const buildingSprite = getTownBuildingSprite(town.faction, b.id);
+                  const thumbSize = isMobile ? 56 : 62;
+
+                  const thumbBorder = fullyDone
+                    ? dwLv > 0
+                      ? '1.5px solid #eab308'
+                      : '1.5px solid rgba(74, 222, 128, 0.72)'
+                    : cardOk
+                      ? '1.5px solid #facc15'
+                      : missingPrereq
+                        ? '1px solid rgba(90, 74, 56, 0.45)'
+                        : '1px solid rgba(145, 112, 62, 0.5)';
+
+                  const thumbBg = fullyDone
+                    ? dwLv > 0
+                      ? 'radial-gradient(circle at 50% 60%, rgba(161, 98, 7, 0.42) 0%, rgba(20, 13, 7, 0.92) 100%)'
+                      : 'radial-gradient(circle at 50% 60%, rgba(22, 101, 52, 0.4) 0%, rgba(14, 12, 8, 0.92) 100%)'
+                    : cardOk
+                      ? 'radial-gradient(circle at 50% 60%, rgba(180, 125, 24, 0.36) 0%, rgba(19, 13, 8, 0.92) 100%)'
+                      : 'radial-gradient(circle at 50% 60%, rgba(42, 34, 26, 0.42) 0%, rgba(14, 10, 7, 0.94) 100%)';
+
+                  const imgFilter = fullyDone
+                    ? dwLv > 0
+                      ? 'drop-shadow(0 0 5px rgba(250, 204, 21, 0.6)) drop-shadow(0 2px 3px rgba(0, 0, 0, 0.7))'
+                      : 'drop-shadow(0 2px 4px rgba(0, 0, 0, 0.7))'
+                    : cardOk
+                      ? 'brightness(1.08) saturate(1.08) drop-shadow(0 0 6px rgba(250, 204, 21, 0.55))'
+                      : missingPrereq
+                        ? 'grayscale(1) brightness(0.45) contrast(0.95)'
+                        : 'grayscale(0.68) brightness(0.72)';
 
                   return (
                     <DelayedTooltip
@@ -736,7 +770,7 @@ export const TownScreen: React.FC<TownScreenProps> = ({
                     >
                       <div
                         style={{
-                          padding: '9px 11px',
+                          padding: '8px 10px',
                           minHeight: 82,
                           borderRadius: 6,
                           background: fullyDone
@@ -750,62 +784,180 @@ export const TownScreen: React.FC<TownScreenProps> = ({
                               ? '2px solid #facc15'
                               : '1px solid #4e3b24',
                           display: 'flex',
-                          flexDirection: 'column',
-                          justifyContent: 'space-between',
-                          gap: 6,
+                          alignItems: 'center',
+                          gap: 10,
                         }}
                       >
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
-                          <span
-                            className="font-heading"
+                        {/* Building Artwork Thumbnail with State Highlighting / Grayout */}
+                        <div
+                          style={{
+                            position: 'relative',
+                            width: thumbSize,
+                            height: thumbSize,
+                            flexShrink: 0,
+                            borderRadius: 6,
+                            border: thumbBorder,
+                            background: thumbBg,
+                            boxShadow: cardOk
+                              ? 'inset 0 0 10px rgba(250, 204, 21, 0.22), 0 2px 6px rgba(0, 0, 0, 0.5)'
+                              : 'inset 0 2px 5px rgba(0, 0, 0, 0.65)',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            overflow: 'hidden',
+                            padding: 3,
+                          }}
+                        >
+                          <img
+                            src={buildingSprite}
+                            alt={cardName}
+                            draggable={false}
                             style={{
-                              fontSize: 16,
-                              color: fullyDone ? '#86efac' : '#fde047',
-                              fontWeight: 700,
+                              width: '100%',
+                              height: '100%',
+                              objectFit: 'contain',
+                              filter: imgFilter,
+                              opacity: fullyDone || cardOk ? 1 : missingPrereq ? 0.62 : 0.84,
+                              transition: 'filter 0.16s ease, opacity 0.16s ease',
                             }}
-                          >
-                            {cardName}
-                          </span>
+                          />
+                          {fullyDone && (
+                            <span
+                              style={{
+                                position: 'absolute',
+                                top: 2,
+                                right: 2,
+                                width: 16,
+                                height: 16,
+                                borderRadius: '50%',
+                                background: dwLv > 0 ? '#ca8a04' : '#15803d',
+                                border: '1px solid #fef08a',
+                                color: '#fff',
+                                fontSize: 10,
+                                fontWeight: 900,
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                lineHeight: 1,
+                                boxShadow: '0 1px 3px rgba(0, 0, 0, 0.75)',
+                              }}
+                            >
+                              {dwLv > 0 ? '★' : '✓'}
+                            </span>
+                          )}
                           {isUpgradeCard && (
-                            <img
-                              src={UNITS[nextUpgInfo!.unitId].sprite}
-                              alt={UNITS[nextUpgInfo!.unitId].name}
-                              style={{ width: 28, height: 28, objectFit: 'contain' }}
-                            />
+                            <span
+                              style={{
+                                position: 'absolute',
+                                top: 2,
+                                right: 2,
+                                width: 16,
+                                height: 16,
+                                borderRadius: '50%',
+                                background: cardOk ? '#b45309' : '#3f3428',
+                                border: cardOk ? '1px solid #fde047' : '1px solid #7c6a53',
+                                color: cardOk ? '#fef08a' : '#a8a29e',
+                                fontSize: 10,
+                                fontWeight: 900,
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                lineHeight: 1,
+                                boxShadow: '0 1px 3px rgba(0, 0, 0, 0.75)',
+                              }}
+                            >
+                              ▲
+                            </span>
                           )}
                         </div>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, minHeight: 32 }}>
-                          {fullyDone ? (
-                            <span style={{ fontSize: 15, color: dwLv > 0 ? '#fde047' : '#86efac', fontWeight: 700 }}>
-                              {dwLv > 0 ? 'Upgraded' : 'Built'}
+
+                        {/* Building Name, Costs & Action Button */}
+                        <div
+                          style={{
+                            flex: 1,
+                            minWidth: 0,
+                            display: 'flex',
+                            flexDirection: 'column',
+                            justifyContent: 'space-between',
+                            gap: 6,
+                            height: '100%',
+                          }}
+                        >
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                            <span
+                              className="font-heading"
+                              style={{
+                                fontSize: 15,
+                                color: fullyDone
+                                  ? '#86efac'
+                                  : cardOk
+                                    ? '#fde047'
+                                    : missingPrereq
+                                      ? '#a89a82'
+                                      : '#e5d4b3',
+                                fontWeight: 700,
+                                lineHeight: 1.18,
+                              }}
+                            >
+                              {cardName}
                             </span>
-                          ) : (
-                            <>
-                              <span style={{ fontSize: 14, color: affordable ? '#facc15' : '#fca5a5', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                                {Object.entries(cardCost).map(([k, v]) => {
-                                  const rm = RESOURCE_META[k as ResourceType];
-                                  return (
-                                    <span key={k} style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
-                                      <img src={rm.sprite} alt={rm.label} style={{ width: 17, height: 17, objectFit: 'contain' }} />
-                                      {v}
-                                    </span>
-                                  );
-                                })}
+                            {isUpgradeCard && (
+                              <img
+                                src={UNITS[nextUpgInfo!.unitId].sprite}
+                                alt={UNITS[nextUpgInfo!.unitId].name}
+                                style={{
+                                  width: 26,
+                                  height: 26,
+                                  objectFit: 'contain',
+                                  flexShrink: 0,
+                                  filter: cardOk ? undefined : 'grayscale(0.65) brightness(0.75)',
+                                }}
+                              />
+                            )}
+                          </div>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, minHeight: 30 }}>
+                            {fullyDone ? (
+                              <span style={{ fontSize: 14, color: dwLv > 0 ? '#fde047' : '#86efac', fontWeight: 700 }}>
+                                {dwLv > 0 ? 'Upgraded' : 'Built'}
                               </span>
-                              <button
-                                className={`hmm-btn hmm-btn-sm ${cardOk ? 'hmm-btn-gold' : ''}`}
-                                style={{ padding: '4px 12px', fontSize: 14 }}
-                                disabled={!cardOk}
-                                onClick={() =>
-                                  isUpgradeCard && dwTier
-                                    ? handleUpgradeDwelling(dwTier)
-                                    : handleConstruct(b.id)
-                                }
-                              >
-                                {isUpgradeCard ? 'Upgrade' : 'Build'}
-                              </button>
-                            </>
-                          )}
+                            ) : (
+                              <>
+                                <span
+                                  style={{
+                                    fontSize: 13,
+                                    color: affordable ? '#facc15' : '#fca5a5',
+                                    fontWeight: 700,
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: 5,
+                                    flexWrap: 'wrap',
+                                  }}
+                                >
+                                  {Object.entries(cardCost).map(([k, v]) => {
+                                    const rm = RESOURCE_META[k as ResourceType];
+                                    return (
+                                      <span key={k} style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
+                                        <img src={rm.sprite} alt={rm.label} style={{ width: 16, height: 16, objectFit: 'contain' }} />
+                                        {v}
+                                      </span>
+                                    );
+                                  })}
+                                </span>
+                                <button
+                                  className={`hmm-btn hmm-btn-sm ${cardOk ? 'hmm-btn-gold' : ''}`}
+                                  style={{ padding: '4px 10px', fontSize: 13, flexShrink: 0 }}
+                                  disabled={!cardOk}
+                                  onClick={() =>
+                                    isUpgradeCard && dwTier
+                                      ? handleUpgradeDwelling(dwTier)
+                                      : handleConstruct(b.id)
+                                  }
+                                >
+                                  {isUpgradeCard ? 'Upgrade' : 'Build'}
+                                </button>
+                              </>
+                            )}
+                          </div>
                         </div>
                       </div>
                     </DelayedTooltip>
