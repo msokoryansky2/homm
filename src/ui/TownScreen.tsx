@@ -24,7 +24,7 @@ import {
 import { BuildingId, GameState, ResourceType, Town } from '../engine/types';
 import { DelayedTooltip, UnitTooltipContent } from './DelayedTooltip';
 import { getCachedImage } from './imageCache';
-import { useMobileLayout } from './useMobile';
+import { useHorizontalSwipe, useMobileLayout } from './useMobile';
 import {
   getFactionBuildingSprites,
   getTownBuildingSprite,
@@ -83,7 +83,7 @@ export const TownScreen: React.FC<TownScreenProps> = ({
   const townIdx = town ? myTowns.findIndex((t) => t.id === town.id) : -1;
   const canCycleTowns = myTowns.length > 1 && Boolean(onSelectTown);
 
-  const { isMobile } = useMobileLayout();
+  const { isMobile, viewportW } = useMobileLayout();
   const [tab, setTab] = useState<TownTab>('recruit');
   const [panoramaExpanded, setPanoramaExpanded] = useState(false);
   const [selectedSlot, setSelectedSlot] = useState<{ kind: 'garrison' | 'visiting'; idx: number } | null>(null);
@@ -120,6 +120,12 @@ export const TownScreen: React.FC<TownScreenProps> = ({
     setJustBuiltId(null);
     onSelectTown(myTowns[nextIdx].id);
   };
+
+  const townTitleSwipe = useHorizontalSwipe({
+    enabled: isMobile && canCycleTowns,
+    onSwipeLeft: () => cycleTown(1),
+    onSwipeRight: () => cycleTown(-1),
+  });
 
   useEffect(() => {
     if (!allowArrowNav || !canCycleTowns) return;
@@ -294,16 +300,40 @@ export const TownScreen: React.FC<TownScreenProps> = ({
     <div className={`town-overlay ${isMobile && panoramaExpanded ? 'town-mobile-expanded' : ''}`}>
       {/* Top Bar */}
       <div className="resource-topbar town-topbar">
-        <div className="town-topbar-title">
+        <div
+          className="town-topbar-title"
+          {...townTitleSwipe.handlers}
+          style={
+            isMobile
+              ? {
+                  flex: viewportW <= 680 ? '1 1 auto' : undefined,
+                  minHeight: 34,
+                  touchAction: 'pan-y',
+                }
+              : undefined
+          }
+        >
           {canCycleTowns && (
             <DelayedTooltip content="Previous Town (←)">
               <button
                 className="hmm-btn hmm-btn-sm"
-                style={{ padding: isMobile ? '3px 7px' : '4px 10px', fontSize: isMobile ? 13 : 15, flexShrink: 0 }}
-                onClick={() => cycleTown(-1)}
+                style={{ width: isMobile ? 28 : 34, height: isMobile ? 28 : 34, padding: 0, flexShrink: 0 }}
+                onClick={() => {
+                  if (townTitleSwipe.consumeSwiped()) return;
+                  cycleTown(-1);
+                }}
                 aria-label="Previous Town"
               >
-                ◀
+                <svg
+                  width={isMobile ? 12 : 14}
+                  height={isMobile ? 12 : 14}
+                  viewBox="0 0 16 16"
+                  fill="currentColor"
+                  aria-hidden="true"
+                  style={{ display: 'block', filter: 'drop-shadow(0 1px 2px rgba(0, 0, 0, 0.9))' }}
+                >
+                  <polygon points="12.5,2 2.1,8 12.5,14" />
+                </svg>
               </button>
             </DelayedTooltip>
           )}
@@ -322,11 +352,23 @@ export const TownScreen: React.FC<TownScreenProps> = ({
             <DelayedTooltip content="Next Town (→)">
               <button
                 className="hmm-btn hmm-btn-sm"
-                style={{ padding: isMobile ? '3px 7px' : '4px 10px', fontSize: isMobile ? 13 : 15, flexShrink: 0 }}
-                onClick={() => cycleTown(1)}
+                style={{ width: isMobile ? 28 : 34, height: isMobile ? 28 : 34, padding: 0, flexShrink: 0 }}
+                onClick={() => {
+                  if (townTitleSwipe.consumeSwiped()) return;
+                  cycleTown(1);
+                }}
                 aria-label="Next Town"
               >
-                ▶
+                <svg
+                  width={isMobile ? 12 : 14}
+                  height={isMobile ? 12 : 14}
+                  viewBox="0 0 16 16"
+                  fill="currentColor"
+                  aria-hidden="true"
+                  style={{ display: 'block', filter: 'drop-shadow(0 1px 2px rgba(0, 0, 0, 0.9))' }}
+                >
+                  <polygon points="3.5,2 13.9,8 3.5,14" />
+                </svg>
               </button>
             </DelayedTooltip>
           )}

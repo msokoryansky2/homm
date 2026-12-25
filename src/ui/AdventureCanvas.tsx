@@ -8,7 +8,7 @@ import { GameState, Hero, MapObject, TerrainType } from '../engine/types';
 import { getCachedImage, subscribeImageLoads } from './imageCache';
 import { getMapAtlas } from './mapTextures';
 import { DelayedTooltip } from './DelayedTooltip';
-import { useMobileLayout } from './useMobile';
+import { useHorizontalSwipe, useMobileLayout } from './useMobile';
 
 interface AdventureCanvasProps {
   state: GameState;
@@ -18,6 +18,7 @@ interface AdventureCanvasProps {
   onTileDoubleClick: (x: number, y: number) => void;
   onCameraChange?: (view: { cx: number; cy: number; tilesW: number; tilesH: number }) => void;
   onOpenHeroModal?: () => void;
+  onSelectHero?: (heroId: string) => void;
 }
 
 function objectSpritePath(obj: MapObject): string | null {
@@ -65,6 +66,7 @@ export const AdventureCanvas: React.FC<AdventureCanvasProps> = ({
   onTileDoubleClick,
   onCameraChange,
   onOpenHeroModal,
+  onSelectHero,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -1798,11 +1800,25 @@ export const AdventureCanvas: React.FC<AdventureCanvasProps> = ({
 
   const zoomPct = Math.round((tileSize / defaultTileSize) * 100);
   const humanPlayer = state.players.find((p) => !p.isAI) ?? state.players[0];
+  const mobileMyHeroes = isMobile ? state.heroes.filter((h) => h.ownerId === humanPlayer.id) : [];
   const mobileSelectedHero = isMobile
-    ? state.heroes.find((h) => h.id === state.selectedHeroId && h.ownerId === humanPlayer.id) ??
-      state.heroes.find((h) => h.ownerId === humanPlayer.id) ??
-      null
+    ? mobileMyHeroes.find((h) => h.id === state.selectedHeroId) ?? mobileMyHeroes[0] ?? null
     : null;
+  const mobileHeroIdx = mobileSelectedHero
+    ? mobileMyHeroes.findIndex((h) => h.id === mobileSelectedHero.id)
+    : -1;
+  const canCycleMobileHero = isMobile && mobileMyHeroes.length > 1 && mobileHeroIdx >= 0 && Boolean(onSelectHero);
+  const cycleMobileHero = (delta: number) => {
+    if (!canCycleMobileHero || !onSelectHero) return;
+    const nextIdx = (mobileHeroIdx + delta + mobileMyHeroes.length) % mobileMyHeroes.length;
+    onSelectHero(mobileMyHeroes[nextIdx].id);
+  };
+  const heroPillSwipe = useHorizontalSwipe({
+    enabled: canCycleMobileHero,
+    stopPropagation: true,
+    onSwipeLeft: () => cycleMobileHero(1),
+    onSwipeRight: () => cycleMobileHero(-1),
+  });
   const mobileHeroEff = mobileSelectedHero ? getHeroEffectiveStats(mobileSelectedHero) : null;
 
   return (
@@ -1830,29 +1846,31 @@ export const AdventureCanvas: React.FC<AdventureCanvasProps> = ({
         onTouchCancel={handleTouchEnd}
       />
 
-      {/* Mobile Selected Hero Pill — upper-left of map (opposite Zoom controls), full name + mini army preview */}
+      {/* Mobile Selected Hero Pill — fixed width, upper-left of map (never overlaps Zoom), all 7 creature slots scaled to fill width */}
       {isMobile && mobileSelectedHero && mobileHeroEff && onOpenHeroModal && (
         <div
           className="hmm-panel"
           onClick={(e) => {
             e.stopPropagation();
+            if (heroPillSwipe.consumeSwiped()) return;
             onOpenHeroModal();
           }}
           onMouseDown={(e) => e.stopPropagation()}
-          onTouchStart={(e) => e.stopPropagation()}
+          {...heroPillSwipe.handlers}
           role="button"
-          aria-label={`Open ${mobileSelectedHero.name}`}
+          aria-label={`Open ${mobileSelectedHero.name}${canCycleMobileHero ? ' (swipe left or right to switch hero)' : ''}`}
           style={{
             position: 'absolute',
             top: 8,
             left: 8,
+            width: 'min(220px, calc(100vw - 148px))',
             display: 'flex',
             flexDirection: 'column',
             gap: 4,
-            padding: '5px 8px 5px 5px',
-            maxWidth: 'calc(100vw - 148px)',
+            padding: '5px 6px',
             zIndex: 12,
             cursor: 'pointer',
+            touchAction: 'none',
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 7, minWidth: 0 }}>
@@ -1870,21 +1888,37 @@ export const AdventureCanvas: React.FC<AdventureCanvasProps> = ({
               }}
             />
             <div style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0, flex: '1 1 auto' }}>
-              <div
-                className="font-heading"
-                style={{
-                  fontSize: 12,
-                  color: '#fde047',
-                  fontWeight: 700,
-                  lineHeight: 1.1,
-                  whiteSpace: 'nowrap',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                }}
-              >
-                {mobileSelectedHero.name}
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, minWidth: 0 }}>
+                <div
+                  className="font-heading"
+                  style={{
+                    fontSize: 12,
+                    color: '#fde047',
+                    fontWeight: 700,
+                    lineHeight: 1.1,
+                    whiteSpace: 'nowrap',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                  }}
+                >
+                  {mobileSelectedHero.name}
+                </div>
+                {canCycleMobileHero && (
+                  <span
+                    className="font-heading"
+                    style={{
+                      fontSize: 10,
+                      color: '#cbb793',
+                      fontWeight: 700,
+                      lineHeight: 1,
+                      flexShrink: 0,
+                    }}
+                  >
+                    {mobileHeroIdx + 1}/{mobileMyHeroes.length}
+                  </span>
+                )}
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 4, minWidth: 88 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 4 }}>
                 <div style={{ height: 5, background: '#111', borderRadius: 3, overflow: 'hidden' }}>
                   <div
                     style={{
@@ -1911,53 +1945,64 @@ export const AdventureCanvas: React.FC<AdventureCanvasProps> = ({
             </div>
           </div>
 
-          {/* Compact read-only mini unit strip to identify heroes at a glance */}
-          {mobileSelectedHero.army.some((s) => s && s.count > 0) && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 3, flexWrap: 'nowrap', overflow: 'hidden' }}>
-              {mobileSelectedHero.army.map((s, idx) =>
-                s && s.count > 0 ? (
-                  <div
-                    key={idx}
-                    style={{
-                      position: 'relative',
-                      width: 24,
-                      height: 24,
-                      borderRadius: 4,
-                      background: 'radial-gradient(circle, #2b1f15 0%, #140d09 100%)',
-                      border: '1px solid rgba(181, 137, 50, 0.7)',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      flexShrink: 0,
-                    }}
-                  >
+          {/* All 7 creature slots always visible across full pill width, icons scaled cleanly */}
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(7, minmax(0, 1fr))',
+              gap: 2,
+              width: '100%',
+            }}
+          >
+            {mobileSelectedHero.army.map((s, idx) => (
+              <div
+                key={idx}
+                style={{
+                  position: 'relative',
+                  aspectRatio: '1 / 1',
+                  borderRadius: 3,
+                  background:
+                    s && s.count > 0
+                      ? 'radial-gradient(circle, #2b1f15 0%, #140d09 100%)'
+                      : 'rgba(14, 9, 5, 0.45)',
+                  border:
+                    s && s.count > 0
+                      ? '1px solid rgba(181, 137, 50, 0.72)'
+                      : '1px solid rgba(120, 88, 34, 0.28)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  overflow: 'hidden',
+                }}
+              >
+                {s && s.count > 0 && (
+                  <>
                     <img
                       src={UNITS[s.unitId].sprite}
                       alt={UNITS[s.unitId].name}
-                      style={{ width: 20, height: 20, objectFit: 'contain', display: 'block' }}
+                      style={{ width: '86%', height: '86%', objectFit: 'contain', display: 'block' }}
                     />
                     <span
                       style={{
                         position: 'absolute',
-                        right: -1,
-                        bottom: -1,
+                        right: 0,
+                        bottom: 0,
                         background: 'rgba(13, 8, 4, 0.94)',
-                        border: '1px solid #b58932',
-                        borderRadius: 2,
+                        borderTopLeftRadius: 2,
                         color: '#fef3c7',
-                        fontSize: 8.5,
+                        fontSize: 8,
                         fontWeight: 700,
-                        lineHeight: 1.1,
+                        lineHeight: 1.05,
                         padding: '0 2px',
                       }}
                     >
                       {s.count}
                     </span>
-                  </div>
-                ) : null
-              )}
-            </div>
-          )}
+                  </>
+                )}
+              </div>
+            ))}
+          </div>
         </div>
       )}
 
@@ -1970,7 +2015,7 @@ export const AdventureCanvas: React.FC<AdventureCanvasProps> = ({
         style={{
           position: 'absolute',
           top: isMobile ? 8 : 10,
-          right: isMobile ? 8 : 10,
+          right: isMobile ? 'max(8px, env(safe-area-inset-right))' : 10,
           display: 'flex',
           alignItems: 'center',
           gap: 4,

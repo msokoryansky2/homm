@@ -3,17 +3,21 @@ import { BookOpen } from 'lucide-react';
 import { ARTIFACTS } from '../engine/data/artifacts';
 import { FACTIONS, getHeroSpecialty } from '../engine/data/factions';
 import { SECONDARY_SKILLS, SKILL_RANK_NAMES } from '../engine/data/skills';
+import { ALL_SPELL_IDS, SPELLS } from '../engine/data/spells';
 import { UNITS } from '../engine/data/units';
 import { canOptimizeHeroArtifacts, getHeroEffectiveStats, xpForLevel } from '../engine/helpers';
 import { getDisplayMovement } from '../engine/pathfinding';
 import { ArtifactSlot, Hero, SecondarySkillId } from '../engine/types';
 import { DelayedTooltip, UnitTooltipContent } from './DelayedTooltip';
-import { useMobileLayout } from './useMobile';
+import { useHorizontalSwipe, useMobileLayout } from './useMobile';
 
 interface HeroModalProps {
   hero: Hero;
   heroes?: Hero[];
+  ownedTowns?: Array<{ id: string; name: string }>;
+  isAITurn?: boolean;
   onSelectHero?: (heroId: string) => void;
+  onCastTownPortal?: (heroId: string, townId: string) => void;
   allowArrowNav?: boolean;
   onClose: () => void;
   onOpenCodex: () => void;
@@ -40,7 +44,10 @@ const SLOTS: Array<{ slot: ArtifactSlot; label: string }> = [
 export const HeroModal: React.FC<HeroModalProps> = ({
   hero,
   heroes = [],
+  ownedTowns = [],
+  isAITurn = false,
   onSelectHero,
+  onCastTownPortal,
   allowArrowNav = true,
   onClose,
   onOpenCodex,
@@ -55,6 +62,7 @@ export const HeroModal: React.FC<HeroModalProps> = ({
   const [selectedSlot, setSelectedSlot] = useState<number | null>(null);
   const [dragOverSlot, setDragOverSlot] = useState<number | null>(null);
   const [confirmDismissIdx, setConfirmDismissIdx] = useState<number | null>(null);
+  const [pickingTownPortal, setPickingTownPortal] = useState(false);
   const dragSourceRef = useRef<number | null>(null);
 
   const heroIdx = heroes.findIndex((h) => h.id === hero.id);
@@ -63,6 +71,7 @@ export const HeroModal: React.FC<HeroModalProps> = ({
   useEffect(() => {
     setSelectedSlot(null);
     setConfirmDismissIdx(null);
+    setPickingTownPortal(false);
   }, [hero.id]);
 
   const cycleHero = (delta: number) => {
@@ -70,6 +79,12 @@ export const HeroModal: React.FC<HeroModalProps> = ({
     const nextIdx = (heroIdx + delta + heroes.length) % heroes.length;
     onSelectHero(heroes[nextIdx].id);
   };
+
+  const heroSwipe = useHorizontalSwipe({
+    enabled: isMobile && canCycleHeroes,
+    onSwipeLeft: () => cycleHero(1),
+    onSwipeRight: () => cycleHero(-1),
+  });
 
   useEffect(() => {
     if (!allowArrowNav || !canCycleHeroes) return;
@@ -94,9 +109,51 @@ export const HeroModal: React.FC<HeroModalProps> = ({
 
   const heroFaction = FACTIONS[hero.faction];
   const heroSpecialty = getHeroSpecialty(hero.templateId);
+  const adventureSpells = ALL_SPELL_IDS.map((id) => SPELLS[id]).filter((sp) => Boolean(sp.adventureOnly));
+
+  const renderAdventureSpellButtons = () =>
+    adventureSpells.map((sp) => {
+      const learned = hero.spells.includes(sp.id);
+      const hasMana = hero.mana >= sp.manaCost;
+      const canCast =
+        learned &&
+        hasMana &&
+        !isAITurn &&
+        (sp.id === 'town_portal' ? ownedTowns.length > 0 && Boolean(onCastTownPortal) : false);
+      const tip = !learned
+        ? `${sp.name} (${sp.manaCost} Mana) — Learn at Mage Guild Lv. ${sp.level}`
+        : !hasMana
+          ? `${sp.name} requires ${sp.manaCost} Mana (Hero has ${hero.mana})`
+          : sp.description;
+
+      return (
+        <DelayedTooltip key={sp.id} content={tip}>
+          <button
+            className={`hmm-btn hmm-btn-sm ${canCast ? 'hmm-btn-gold' : ''}`}
+            disabled={!canCast}
+            style={{
+              height: 36,
+              padding: '0 12px',
+              fontSize: isMobile ? 14 : 15,
+              whiteSpace: 'nowrap',
+            }}
+            onClick={() => {
+              if (sp.id === 'town_portal') {
+                setPickingTownPortal(true);
+              }
+            }}
+          >
+            <span>{sp.icon}</span>
+            <span>{sp.name}</span>
+            <span style={{ fontSize: 12, opacity: 0.85 }}>({sp.manaCost} mana)</span>
+          </button>
+        </DelayedTooltip>
+      );
+    });
 
   return (
     <div
+      {...heroSwipe.handlers}
       style={{
         position: 'fixed',
         inset: 0,
@@ -145,11 +202,23 @@ export const HeroModal: React.FC<HeroModalProps> = ({
             <DelayedTooltip content="Previous Hero (←)">
               <button
                 className="hmm-btn hmm-btn-sm"
-                style={{ padding: isMobile ? '3px 7px' : '4px 10px', fontSize: isMobile ? 13 : 15 }}
-                onClick={() => cycleHero(-1)}
+                style={{ width: isMobile ? 30 : 34, height: isMobile ? 30 : 34, padding: 0, flexShrink: 0 }}
+                onClick={() => {
+                  if (heroSwipe.consumeSwiped()) return;
+                  cycleHero(-1);
+                }}
                 aria-label="Previous Hero"
               >
-                ◀
+                <svg
+                  width={isMobile ? 12 : 14}
+                  height={isMobile ? 12 : 14}
+                  viewBox="0 0 16 16"
+                  fill="currentColor"
+                  aria-hidden="true"
+                  style={{ display: 'block', filter: 'drop-shadow(0 1px 2px rgba(0, 0, 0, 0.9))' }}
+                >
+                  <polygon points="12.5,2 2.1,8 12.5,14" />
+                </svg>
               </button>
             </DelayedTooltip>
           )}
@@ -170,11 +239,23 @@ export const HeroModal: React.FC<HeroModalProps> = ({
             <DelayedTooltip content="Next Hero (→)">
               <button
                 className="hmm-btn hmm-btn-sm"
-                style={{ padding: isMobile ? '3px 7px' : '4px 10px', fontSize: isMobile ? 13 : 15 }}
-                onClick={() => cycleHero(1)}
+                style={{ width: isMobile ? 30 : 34, height: isMobile ? 30 : 34, padding: 0, flexShrink: 0 }}
+                onClick={() => {
+                  if (heroSwipe.consumeSwiped()) return;
+                  cycleHero(1);
+                }}
                 aria-label="Next Hero"
               >
-                ▶
+                <svg
+                  width={isMobile ? 12 : 14}
+                  height={isMobile ? 12 : 14}
+                  viewBox="0 0 16 16"
+                  fill="currentColor"
+                  aria-hidden="true"
+                  style={{ display: 'block', filter: 'drop-shadow(0 1px 2px rgba(0, 0, 0, 0.9))' }}
+                >
+                  <polygon points="3.5,2 13.9,8 3.5,14" />
+                </svg>
               </button>
             </DelayedTooltip>
           )}
@@ -215,6 +296,7 @@ export const HeroModal: React.FC<HeroModalProps> = ({
           position: 'relative',
           zIndex: 2,
           overflowY: 'auto',
+          touchAction: isMobile ? 'pan-y' : undefined,
           padding: isMobile ? '12px 12px 24px' : '22px 32px 30px',
         }}
       >
@@ -227,31 +309,64 @@ export const HeroModal: React.FC<HeroModalProps> = ({
             gap: isMobile ? 16 : 24,
           }}
         >
-          {/* Row 1: Portrait, XP/Move/Mana & Primary Stats */}
+          {/* Row 1: Portrait, XP/Move/Mana & Primary Stats (+ Adventure Spells) */}
           <div
             style={{
               display: 'grid',
               gridTemplateColumns: isMobile ? '1fr' : 'auto 280px 1fr',
               gap: isMobile ? 14 : 28,
-              alignItems: 'center',
+              alignItems: isMobile ? 'center' : 'stretch',
               paddingBottom: isMobile ? 14 : 20,
               borderBottom: '1px solid rgba(181, 137, 50, 0.45)',
             }}
           >
-            <img
-              src={hero.portrait}
-              alt={hero.name}
-              style={{
-                width: isMobile ? 84 : 124,
-                height: isMobile ? 84 : 124,
-                borderRadius: 10,
-                border: '3px solid #eab308',
-                objectFit: 'cover',
-                boxShadow: '0 6px 20px rgba(0, 0, 0, 0.65)',
-              }}
-            />
+            {isMobile ? (
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                <img
+                  src={hero.portrait}
+                  alt={hero.name}
+                  style={{
+                    width: 84,
+                    height: 84,
+                    borderRadius: 10,
+                    border: '3px solid #eab308',
+                    objectFit: 'cover',
+                    boxShadow: '0 6px 20px rgba(0, 0, 0, 0.65)',
+                    flexShrink: 0,
+                  }}
+                />
+                {adventureSpells.length > 0 && (
+                  <div
+                    style={{
+                      flex: 1,
+                      display: 'flex',
+                      flexWrap: 'wrap',
+                      justifyContent: 'flex-end',
+                      alignItems: 'center',
+                      gap: 8,
+                    }}
+                  >
+                    {renderAdventureSpellButtons()}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <img
+                src={hero.portrait}
+                alt={hero.name}
+                style={{
+                  width: 124,
+                  height: 124,
+                  borderRadius: 10,
+                  border: '3px solid #eab308',
+                  objectFit: 'cover',
+                  boxShadow: '0 6px 20px rgba(0, 0, 0, 0.65)',
+                  alignSelf: 'center',
+                }}
+              />
+            )}
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', gap: 10 }}>
               {heroSpecialty && (
                 <div
                   style={{
@@ -317,8 +432,25 @@ export const HeroModal: React.FC<HeroModalProps> = ({
               </div>
             </div>
 
-            {/* 7 Core Hero Stats (including Effective Daily Speed) */}
-            <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'repeat(4, 1fr)' : 'repeat(7, 1fr)', gap: isMobile ? 8 : 10 }}>
+            {/* 7 Core Hero Stats (bottom-aligned on desktop with Adventure Spells above right!) */}
+            <div
+              style={
+                isMobile
+                  ? undefined
+                  : {
+                      display: 'flex',
+                      flexDirection: 'column',
+                      justifyContent: 'space-between',
+                      gap: 10,
+                    }
+              }
+            >
+              {!isMobile && adventureSpells.length > 0 && (
+                <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  {renderAdventureSpellButtons()}
+                </div>
+              )}
+              <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'repeat(4, 1fr)' : 'repeat(7, 1fr)', gap: isMobile ? 8 : 10 }}>
               {[
                 ['Attack', eff.attack, hero.attack],
                 ['Defense', eff.defense, hero.defense],
@@ -432,6 +564,7 @@ export const HeroModal: React.FC<HeroModalProps> = ({
                   </div>
                 </div>
               </DelayedTooltip>
+              </div>
             </div>
           </div>
 
@@ -814,6 +947,56 @@ export const HeroModal: React.FC<HeroModalProps> = ({
           </div>
         </div>
       </div>
+
+      {pickingTownPortal && (
+        <div className="modal-backdrop" style={{ zIndex: 90 }} onClick={() => setPickingTownPortal(false)}>
+          <div
+            className="hmm-panel"
+            style={{
+              width: 'min(420px, 92vw)',
+              maxHeight: '80vh',
+              overflowY: 'auto',
+              padding: '18px 20px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 12,
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+              <h3 className="font-display" style={{ margin: 0, fontSize: 20, color: '#fde047' }}>
+                🏰 Town Portal
+              </h3>
+              <button
+                className="hmm-btn hmm-btn-sm"
+                style={{ padding: '4px 12px' }}
+                onClick={() => setPickingTownPortal(false)}
+              >
+                Cancel
+              </button>
+            </div>
+            <div style={{ fontSize: 14, color: '#cbb793' }}>
+              Select destination town for {hero.name} (16 mana · {hero.mana}/{eff.maxMana} mana):
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {ownedTowns.map((t) => (
+                <button
+                  key={t.id}
+                  className="hmm-btn hmm-btn-gold"
+                  style={{ width: '100%', height: 42, fontSize: 16 }}
+                  onClick={() => {
+                    onCastTownPortal?.(hero.id, t.id);
+                    setPickingTownPortal(false);
+                    onClose();
+                  }}
+                >
+                  Warp to {t.name}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
 
       {confirmDismissIdx !== null && hero.army[confirmDismissIdx] && (() => {
         const st = hero.army[confirmDismissIdx]!;

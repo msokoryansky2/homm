@@ -8,7 +8,7 @@ import {
 } from './engine/adventure';
 import { ARTIFACTS } from './engine/data/artifacts';
 import { executeAITurn } from './engine/ai';
-import { applyCombatOutcomeToGame, canHeroUseTactics, initCombat, runAutoCombat } from './engine/combat';
+import { applyCombatOutcomeToGame, canHeroUseTactics, initCombat } from './engine/combat';
 import { equipArtifact, getHeroEffectiveStats, optimizeHeroArtifacts, unequipArtifact } from './engine/helpers';
 import { generateNewGame } from './engine/mapgen';
 import { buildMeleeCombatSession, createDefaultMeleeConfig, MeleeConfig } from './engine/melee';
@@ -61,7 +61,6 @@ import {
   JoinOfferModal,
   LevelUpModal,
   SaveLoadModal,
-  SpellbookModal,
   TreasureChestModal,
   VictoryModal,
 } from './ui/Modals';
@@ -93,11 +92,9 @@ export function App() {
   const [openTownId, setOpenTownId] = useState<string | null>(null);
   const [openHeroModal, setOpenHeroModal] = useState(false);
   const [openKingdomOverview, setOpenKingdomOverview] = useState(false);
-  const [openSpellbook, setOpenSpellbook] = useState(false);
   const [openSaveLoad, setOpenSaveLoad] = useState(false);
   const [openCodex, setOpenCodex] = useState(false);
   const [exchangeHeroIds, setExchangeHeroIds] = useState<[string, string] | null>(null);
-  const [quickCombat, setQuickCombat] = useState(false);
 
   const [activeCombat, setActiveCombat] = useState<{ state: CombatState; humanSide: CombatSide } | null>(null);
   const [meleeConfig, setMeleeConfig] = useState<MeleeConfig>(() => createDefaultMeleeConfig());
@@ -174,18 +171,14 @@ export function App() {
   };
 
   const launchCombat = useCallback(
-    (state: GameState, ctx: CombatContext, humanSide: CombatSide, forceManual = false) => {
+    (state: GameState, ctx: CombatContext, humanSide: CombatSide, _forceManual = false) => {
       const humanHeroId = humanSide === 'attacker' ? ctx.attackerHeroId : ctx.defenderHeroId;
       const humanHero = humanHeroId ? state.heroes.find((h) => h.id === humanHeroId) ?? null : null;
-      const willAuto = quickCombat && !forceManual && humanSide === 'attacker';
-      const tacticsSide = !willAuto && canHeroUseTactics(humanHero, false) ? humanSide : null;
+      const tacticsSide = canHeroUseTactics(humanHero, false) ? humanSide : null;
       const combat = initCombat(state, ctx, true, tacticsSide);
-      if (willAuto) {
-        runAutoCombat(state, combat, true);
-      }
       setActiveCombat({ state: combat, humanSide });
     },
-    [quickCombat]
+    []
   );
 
   // Execute a hero move smoothly step-by-step along plannedPath
@@ -493,10 +486,6 @@ export function App() {
           setOpenKingdomOverview(false);
           return;
         }
-        if (openSpellbook) {
-          setOpenSpellbook(false);
-          return;
-        }
         if (openSaveLoad) {
           setOpenSaveLoad(false);
           return;
@@ -519,7 +508,7 @@ export function App() {
         }
         return;
       }
-      if (openTownId || openHeroModal || openSpellbook || openSaveLoad || openCodex || exchangeHeroIds) return;
+      if (openTownId || openHeroModal || openSaveLoad || openCodex || exchangeHeroIds) return;
       if (e.key === 'r' || e.key === 'R' || e.key === 'k' || e.key === 'K') {
         setOpenKingdomOverview((v) => !v);
         return;
@@ -533,7 +522,7 @@ export function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [game, activeCombat, isHeroMoving, openTownId, openHeroModal, openKingdomOverview, openSpellbook, openSaveLoad, openCodex, exchangeHeroIds, plannedPath, handleEndTurn, executePlannedMove]);
+  }, [game, activeCombat, isHeroMoving, openTownId, openHeroModal, openKingdomOverview, openSaveLoad, openCodex, exchangeHeroIds, plannedPath, handleEndTurn, executePlannedMove]);
 
   // Finish Combat -> Apply outcome to GameState & resume AI cycle if AI was attacking!
   const handleFinishCombat = (finishedCombat: CombatState) => {
@@ -694,13 +683,17 @@ export function App() {
         onTileDoubleClick={handleTileDoubleClick}
         onCameraChange={setCameraView}
         onOpenHeroModal={() => selectedHero && setOpenHeroModal(true)}
+        onSelectHero={(hid) => {
+          setGame((g) => (g ? { ...g, selectedHeroId: hid } : g));
+          const target = game.heroes.find((h) => h.id === hid);
+          if (target) jumpCamera(target.x, target.y);
+          setPlannedPath(computeHeroSavedPath(game, hid));
+        }}
       />
 
       <SidebarHUD
         state={game}
         cameraView={cameraView}
-        quickCombat={quickCombat}
-        onToggleQuickCombat={() => setQuickCombat((q) => !q)}
         onJumpCamera={jumpCamera}
         onSelectHero={(hid) => {
           if (hid === game.selectedHeroId) {
@@ -712,7 +705,6 @@ export function App() {
         }}
         onOpenTown={(tid) => setOpenTownId(tid)}
         onOpenHeroModal={() => selectedHero && setOpenHeroModal(true)}
-        onOpenSpellbook={() => selectedHero && setOpenSpellbook(true)}
         adjacentAllyHero={adjacentAllyHero ? { id: adjacentAllyHero.id, name: adjacentAllyHero.name } : null}
         onOpenExchange={(otherId) => selectedHero && setExchangeHeroIds([selectedHero.id, otherId])}
         onEndTurn={handleEndTurn}
@@ -881,11 +873,22 @@ export function App() {
         <HeroModal
           hero={selectedHero}
           heroes={game.heroes.filter((h) => h.ownerId === human.id)}
+          ownedTowns={game.towns.filter((t) => t.ownerId === human.id).map((t) => ({ id: t.id, name: t.name }))}
+          isAITurn={Boolean(aiBanner) || isHeroMoving}
           onSelectHero={(hid) => {
             setGame((g) => (g ? { ...g, selectedHeroId: hid } : g));
             const target = game.heroes.find((h) => h.id === hid);
             if (target) jumpCamera(target.x, target.y);
             setPlannedPath(computeHeroSavedPath(game, hid));
+          }}
+          onCastTownPortal={(hid, townId) => {
+            const next = cloneState(game);
+            if (castTownPortal(next, hid, townId)) {
+              setGame(next);
+              setPlannedPath([]);
+              const t = next.towns.find((x) => x.id === townId);
+              if (t) jumpCamera(t.x, t.y);
+            }
           }}
           allowArrowNav={!openCodex}
           onClose={() => setOpenHeroModal(false)}
@@ -936,25 +939,6 @@ export function App() {
             h.maxMovement = getHeroEffectiveStats(h).maxMovement;
             setGame(next);
           }}
-        />
-      )}
-
-      {/* Adventure Spellbook Modal */}
-      {openSpellbook && selectedHero && (
-        <SpellbookModal
-          hero={selectedHero}
-          mode="adventure"
-          ownedTowns={game.towns.filter((t) => t.ownerId === human.id).map((t) => ({ id: t.id, name: t.name }))}
-          onCastTownPortal={(townId) => {
-            const next = cloneState(game);
-            if (castTownPortal(next, selectedHero.id, townId)) {
-              setGame(next);
-              setPlannedPath([]);
-              const t = next.towns.find((x) => x.id === townId);
-              if (t) jumpCamera(t.x, t.y);
-            }
-          }}
-          onClose={() => setOpenSpellbook(false)}
         />
       )}
 
