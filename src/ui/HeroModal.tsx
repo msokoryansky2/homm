@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ARTIFACTS } from '../engine/data/artifacts';
 import { FACTIONS, getHeroSpecialty } from '../engine/data/factions';
 import { SECONDARY_SKILLS, SKILL_RANK_NAMES } from '../engine/data/skills';
@@ -50,7 +50,9 @@ export const HeroModal: React.FC<HeroModalProps> = ({
   onDismissStack,
 }) => {
   const [selectedSlot, setSelectedSlot] = useState<number | null>(null);
+  const [dragOverSlot, setDragOverSlot] = useState<number | null>(null);
   const [confirmDismissIdx, setConfirmDismissIdx] = useState<number | null>(null);
+  const dragSourceRef = useRef<number | null>(null);
 
   const heroIdx = heroes.findIndex((h) => h.id === hero.id);
   const canCycleHeroes = heroes.length > 1 && heroIdx >= 0 && Boolean(onSelectHero);
@@ -684,24 +686,48 @@ export const HeroModal: React.FC<HeroModalProps> = ({
                   >
                     <div
                       draggable={Boolean(s)}
-                      className={`army-slot ${selectedSlot === idx ? 'selected' : ''}`}
+                      className={`army-slot ${selectedSlot === idx || dragOverSlot === idx ? 'selected' : ''}`}
                       style={{ width: '100%', height: 84 }}
                       onDragStart={(e) => {
                         if (!s) {
                           e.preventDefault();
                           return;
                         }
+                        dragSourceRef.current = idx;
+                        e.dataTransfer.effectAllowed = 'move';
+                        e.dataTransfer.setData('text/plain', String(idx));
                         e.dataTransfer.setData('application/hmm-hero-slot', String(idx));
-                        setSelectedSlot(idx);
+                        window.requestAnimationFrame(() => setSelectedSlot(idx));
                       }}
-                      onDragOver={(e) => e.preventDefault()}
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        e.dataTransfer.dropEffect = 'move';
+                        if (dragOverSlot !== idx) setDragOverSlot(idx);
+                      }}
+                      onDragLeave={() => {
+                        if (dragOverSlot === idx) setDragOverSlot(null);
+                      }}
                       onDrop={(e) => {
                         e.preventDefault();
-                        const raw = e.dataTransfer.getData('application/hmm-hero-slot');
-                        const srcIdx = Number(raw);
+                        setDragOverSlot(null);
+                        const raw =
+                          e.dataTransfer.getData('application/hmm-hero-slot') ||
+                          e.dataTransfer.getData('text/plain');
+                        const srcIdx =
+                          dragSourceRef.current !== null
+                            ? dragSourceRef.current
+                            : raw !== ''
+                              ? Number(raw)
+                              : NaN;
+                        dragSourceRef.current = null;
                         if (!Number.isNaN(srcIdx) && srcIdx !== idx) {
                           onSwapArmy(hero.id, srcIdx, idx);
                         }
+                        setSelectedSlot(null);
+                      }}
+                      onDragEnd={() => {
+                        dragSourceRef.current = null;
+                        setDragOverSlot(null);
                         setSelectedSlot(null);
                       }}
                       onClick={() => {
@@ -717,7 +743,7 @@ export const HeroModal: React.FC<HeroModalProps> = ({
                     >
                       {s && (
                         <>
-                          <img src={UNITS[s.unitId].sprite} alt={UNITS[s.unitId].name} draggable={false} />
+                          <img src={UNITS[s.unitId].sprite} alt={UNITS[s.unitId].name} />
                           <span className="army-count-badge" style={{ fontSize: 14 }}>
                             {s.count}
                           </span>

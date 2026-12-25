@@ -83,6 +83,7 @@ export const TownScreen: React.FC<TownScreenProps> = ({
   const [tab, setTab] = useState<TownTab>('recruit');
   const [selectedSlot, setSelectedSlot] = useState<{ kind: 'garrison' | 'visiting'; idx: number } | null>(null);
   const [dragOverSlot, setDragOverSlot] = useState<{ kind: 'garrison' | 'visiting'; idx: number } | null>(null);
+  const dragSourceRef = useRef<{ kind: 'garrison' | 'visiting'; idx: number } | null>(null);
   const [sellRes, setSellRes] = useState<ResourceType>('gold');
   const [buyRes, setBuyRes] = useState<ResourceType>('wood');
   const [justBuiltId, setJustBuiltId] = useState<BuildingId | null>(null);
@@ -210,9 +211,12 @@ export const TownScreen: React.FC<TownScreenProps> = ({
       e.preventDefault();
       return;
     }
-    e.dataTransfer.setData('application/hmm-slot', JSON.stringify({ kind, idx }));
+    const payload = JSON.stringify({ kind, idx });
+    dragSourceRef.current = { kind, idx };
     e.dataTransfer.effectAllowed = 'move';
-    setSelectedSlot({ kind, idx });
+    e.dataTransfer.setData('text/plain', payload);
+    e.dataTransfer.setData('application/hmm-slot', payload);
+    window.requestAnimationFrame(() => setSelectedSlot({ kind, idx }));
   };
 
   const handleDragOver = (e: React.DragEvent, kind: 'garrison' | 'visiting', idx: number) => {
@@ -227,20 +231,25 @@ export const TownScreen: React.FC<TownScreenProps> = ({
   const handleDrop = (e: React.DragEvent, dstKind: 'garrison' | 'visiting', dstIdx: number) => {
     e.preventDefault();
     setDragOverSlot(null);
+    const refSrc = dragSourceRef.current;
+    dragSourceRef.current = null;
     if (dstKind === 'visiting' && !visitingHero) return;
-    const raw = e.dataTransfer.getData('application/hmm-slot');
-    if (!raw) return;
-    try {
-      const src = JSON.parse(raw) as { kind: 'garrison' | 'visiting'; idx: number };
-      if (src.kind === dstKind && src.idx === dstIdx) {
-        setSelectedSlot(null);
+    let src = refSrc;
+    if (!src) {
+      const raw = e.dataTransfer.getData('application/hmm-slot') || e.dataTransfer.getData('text/plain');
+      if (!raw) return;
+      try {
+        src = JSON.parse(raw) as { kind: 'garrison' | 'visiting'; idx: number };
+      } catch {
         return;
       }
-      onSwapArmy(src.kind, src.idx, dstKind, dstIdx);
-      setSelectedSlot(null);
-    } catch {
-      // ignore
     }
+    if (src.kind === dstKind && src.idx === dstIdx) {
+      setSelectedSlot(null);
+      return;
+    }
+    onSwapArmy(src.kind, src.idx, dstKind, dstIdx);
+    setSelectedSlot(null);
   };
 
   const maxAffordableCount = (unitId: string): number => {
@@ -1075,6 +1084,7 @@ export const TownScreen: React.FC<TownScreenProps> = ({
                       onDragLeave={() => setDragOverSlot(null)}
                       onDrop={(e) => handleDrop(e, 'garrison', idx)}
                       onDragEnd={() => {
+                        dragSourceRef.current = null;
                         setDragOverSlot(null);
                         setSelectedSlot(null);
                       }}
@@ -1087,7 +1097,7 @@ export const TownScreen: React.FC<TownScreenProps> = ({
                     >
                       {s && (
                         <>
-                          <img src={UNITS[s.unitId].sprite} alt={UNITS[s.unitId].name} draggable={false} />
+                          <img src={UNITS[s.unitId].sprite} alt={UNITS[s.unitId].name} />
                           {getStackUpgradeTargetInTown(town, s.unitId) && (
                             <span
                               style={{
@@ -1197,6 +1207,7 @@ export const TownScreen: React.FC<TownScreenProps> = ({
                       onDragLeave={() => setDragOverSlot(null)}
                       onDrop={(e) => handleDrop(e, 'visiting', idx)}
                       onDragEnd={() => {
+                        dragSourceRef.current = null;
                         setDragOverSlot(null);
                         setSelectedSlot(null);
                       }}
@@ -1209,7 +1220,7 @@ export const TownScreen: React.FC<TownScreenProps> = ({
                     >
                       {s && (
                         <>
-                          <img src={UNITS[s.unitId].sprite} alt={UNITS[s.unitId].name} draggable={false} />
+                          <img src={UNITS[s.unitId].sprite} alt={UNITS[s.unitId].name} />
                           {getStackUpgradeTargetInTown(town, s.unitId) && (
                             <span
                               style={{

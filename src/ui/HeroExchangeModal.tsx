@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { ARTIFACTS } from '../engine/data/artifacts';
 import { FACTIONS } from '../engine/data/factions';
 import { UNITS } from '../engine/data/units';
@@ -50,6 +50,7 @@ export const HeroExchangeModal: React.FC<HeroExchangeModalProps> = ({
 }) => {
   const [selectedSlot, setSelectedSlot] = useState<{ side: 'a' | 'b'; idx: number } | null>(null);
   const [dragOverSlot, setDragOverSlot] = useState<{ side: 'a' | 'b'; idx: number } | null>(null);
+  const dragSourceRef = useRef<{ side: 'a' | 'b'; idx: number } | null>(null);
 
   const effA = getHeroEffectiveStats(heroA);
   const effB = getHeroEffectiveStats(heroB);
@@ -139,11 +140,16 @@ export const HeroExchangeModal: React.FC<HeroExchangeModalProps> = ({
                         e.preventDefault();
                         return;
                       }
-                      e.dataTransfer.setData('application/hmm-exchange', JSON.stringify({ side, idx }));
-                      setSelectedSlot({ side, idx });
+                      const payload = JSON.stringify({ side, idx });
+                      dragSourceRef.current = { side, idx };
+                      e.dataTransfer.effectAllowed = 'move';
+                      e.dataTransfer.setData('text/plain', payload);
+                      e.dataTransfer.setData('application/hmm-exchange', payload);
+                      window.requestAnimationFrame(() => setSelectedSlot({ side, idx }));
                     }}
                     onDragOver={(e) => {
                       e.preventDefault();
+                      e.dataTransfer.dropEffect = 'move';
                       if (dragOverSlot?.side !== side || dragOverSlot?.idx !== idx) {
                         setDragOverSlot({ side, idx });
                       }
@@ -152,19 +158,27 @@ export const HeroExchangeModal: React.FC<HeroExchangeModalProps> = ({
                     onDrop={(e) => {
                       e.preventDefault();
                       setDragOverSlot(null);
-                      const raw = e.dataTransfer.getData('application/hmm-exchange');
-                      if (!raw) return;
-                      try {
-                        const src = JSON.parse(raw) as { side: 'a' | 'b'; idx: number };
-                        if (src.side !== side || src.idx !== idx) {
-                          onSwapArmy(src.side, src.idx, side, idx);
+                      const refSrc = dragSourceRef.current;
+                      dragSourceRef.current = null;
+                      let src = refSrc;
+                      if (!src) {
+                        const raw =
+                          e.dataTransfer.getData('application/hmm-exchange') ||
+                          e.dataTransfer.getData('text/plain');
+                        if (!raw) return;
+                        try {
+                          src = JSON.parse(raw) as { side: 'a' | 'b'; idx: number };
+                        } catch {
+                          return;
                         }
-                      } catch {
-                        // ignore
+                      }
+                      if (src.side !== side || src.idx !== idx) {
+                        onSwapArmy(src.side, src.idx, side, idx);
                       }
                       setSelectedSlot(null);
                     }}
                     onDragEnd={() => {
+                      dragSourceRef.current = null;
                       setDragOverSlot(null);
                       setSelectedSlot(null);
                     }}
@@ -177,7 +191,7 @@ export const HeroExchangeModal: React.FC<HeroExchangeModalProps> = ({
                   >
                     {s && (
                       <>
-                        <img src={UNITS[s.unitId].sprite} alt={UNITS[s.unitId].name} draggable={false} />
+                        <img src={UNITS[s.unitId].sprite} alt={UNITS[s.unitId].name} />
                         <span className="army-count-badge">{s.count}</span>
                       </>
                     )}
