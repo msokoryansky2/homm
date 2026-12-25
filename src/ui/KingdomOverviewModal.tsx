@@ -1,4 +1,5 @@
 import React from 'react';
+import { BookOpen } from 'lucide-react';
 import { ARTIFACTS } from '../engine/data/artifacts';
 import { FACTIONS } from '../engine/data/factions';
 import { UNITS } from '../engine/data/units';
@@ -12,6 +13,7 @@ import { getDisplayMovement } from '../engine/pathfinding';
 import { isTownMaxedOut } from '../engine/town';
 import { ArtifactSlot, GameState, Hero, Town } from '../engine/types';
 import { DelayedTooltip, UnitTooltipContent } from './DelayedTooltip';
+import { useMobileLayout } from './useMobile';
 
 interface KingdomOverviewModalProps {
   state: GameState;
@@ -75,6 +77,7 @@ export const KingdomOverviewModal: React.FC<KingdomOverviewModalProps> = ({
   onLocateHero,
   onInspectHero,
 }) => {
+  const { isMobile } = useMobileLayout();
   const human = state.players.find((p) => !p.isAI) ?? state.players[0];
   const myTowns = state.towns.filter((t) => t.ownerId === human.id);
   const myHeroes = state.heroes.filter((h) => h.ownerId === human.id);
@@ -118,20 +121,21 @@ export const KingdomOverviewModal: React.FC<KingdomOverviewModalProps> = ({
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          gap: 16,
-          padding: '0 22px',
+          gap: isMobile ? 8 : 16,
+          padding: isMobile ? '0 10px' : '0 22px',
           background: 'linear-gradient(180deg, #322316 0%, #1d130b 100%)',
           borderBottom: '2px solid #b58932',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 18, minWidth: 0 }}>
-          <h2 className="font-display" style={{ margin: 0, fontSize: 22, color: '#fde047', whiteSpace: 'nowrap' }}>
-            Realm Overview
+        <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? 8 : 18, minWidth: 0, overflow: 'hidden' }}>
+          <h2 className="font-display" style={{ margin: 0, fontSize: isMobile ? 17 : 22, color: '#fde047', whiteSpace: 'nowrap' }}>
+            {isMobile ? 'Realm' : 'Realm Overview'}
           </h2>
-          <div style={{ fontSize: 15, color: '#d8c5a0', whiteSpace: 'nowrap' }}>
+          <div style={{ fontSize: isMobile ? 12 : 15, color: '#d8c5a0', whiteSpace: 'nowrap' }}>
             {myTowns.length} {myTowns.length === 1 ? 'City' : 'Cities'} · {myHeroes.length}{' '}
             {myHeroes.length === 1 ? 'Hero' : 'Heroes'} · {mineCount} {mineCount === 1 ? 'Mine' : 'Mines'}
           </div>
+          {!isMobile && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'nowrap', overflow: 'hidden' }}>
             {RESOURCE_TYPES.filter((rt) => dailyIncome[rt] > 0).map((rt) => {
               const rm = RESOURCE_META[rt];
@@ -155,15 +159,25 @@ export const KingdomOverviewModal: React.FC<KingdomOverviewModalProps> = ({
               );
             })}
           </div>
+          )}
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 118px)', gap: 8, flexShrink: 0 }}>
+        <div style={{ display: 'flex', gap: isMobile ? 5 : 8, flexShrink: 0 }}>
           <DelayedTooltip content="Royal Codex & Bestiary (?)">
-            <button className="hmm-btn hmm-btn-sm" style={{ width: '100%' }} onClick={onOpenCodex}>
-              Codex
+            <button
+              className="hmm-btn hmm-btn-sm"
+              aria-label="Royal Codex"
+              style={isMobile ? { padding: '5px 8px' } : { width: 118 }}
+              onClick={onOpenCodex}
+            >
+              {isMobile ? <BookOpen size={15} /> : 'Codex'}
             </button>
           </DelayedTooltip>
-          <button className="hmm-btn hmm-btn-gold hmm-btn-sm" style={{ width: '100%' }} onClick={onClose}>
+          <button
+            className="hmm-btn hmm-btn-gold hmm-btn-sm"
+            style={isMobile ? { padding: '5px 10px', fontSize: 13 } : { width: 118 }}
+            onClick={onClose}
+          >
             Close
           </button>
         </div>
@@ -176,7 +190,7 @@ export const KingdomOverviewModal: React.FC<KingdomOverviewModalProps> = ({
           position: 'relative',
           zIndex: 1,
           overflowY: 'auto',
-          padding: '22px 28px 36px',
+          padding: isMobile ? '12px 10px 24px' : '22px 28px 36px',
         }}
       >
         <div
@@ -228,10 +242,10 @@ export const KingdomOverviewModal: React.FC<KingdomOverviewModalProps> = ({
                       key={town.id}
                       style={{
                         display: 'grid',
-                        gridTemplateColumns: 'minmax(240px, 285px) minmax(0, 1fr) 210px 96px',
-                        gap: 18,
+                        gridTemplateColumns: isMobile ? '1fr' : 'minmax(240px, 285px) minmax(0, 1fr) 210px 96px',
+                        gap: isMobile ? 10 : 18,
                         alignItems: 'center',
-                        padding: '14px 6px',
+                        padding: isMobile ? '12px 4px' : '14px 6px',
                         borderBottom: '1px solid rgba(181, 137, 50, 0.25)',
                       }}
                     >
@@ -405,10 +419,10 @@ export const KingdomOverviewModal: React.FC<KingdomOverviewModalProps> = ({
                       key={hero.id}
                       style={{
                         display: 'grid',
-                        gridTemplateColumns: 'minmax(240px, 285px) minmax(0, 1fr) 210px 96px',
-                        gap: 18,
+                        gridTemplateColumns: isMobile ? '1fr' : 'minmax(240px, 285px) minmax(0, 1fr) 210px 96px',
+                        gap: isMobile ? 10 : 18,
                         alignItems: 'center',
-                        padding: '14px 6px',
+                        padding: isMobile ? '12px 4px' : '14px 6px',
                         borderBottom: '1px solid rgba(181, 137, 50, 0.25)',
                       }}
                     >

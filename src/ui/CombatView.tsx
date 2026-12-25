@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { BookOpen, ChevronLeft, X } from 'lucide-react';
 import { ARTIFACTS } from '../engine/data/artifacts';
 import { SPELLS } from '../engine/data/spells';
-import { UNITS } from '../engine/data/units';
+import { TRAIT_LABELS, UNITS } from '../engine/data/units';
 import {
   AttackPreview,
   calcSurrenderCost,
@@ -32,6 +33,7 @@ import { CombatSide, CombatStack, CombatState, GameState, SpellId } from '../eng
 import { getCachedImage, subscribeImageLoads } from './imageCache';
 import { SpellbookModal } from './Modals';
 import { DEFAULT_TOOLTIP_DELAY_MS, DelayedTooltip, UnitTooltipContent } from './DelayedTooltip';
+import { useMobileLayout } from './useMobile';
 import {
   buildCombatAnimation,
   CombatAnimSequence,
@@ -78,6 +80,7 @@ export const CombatView: React.FC<CombatViewProps> = ({
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const wrapRef = useRef<HTMLDivElement | null>(null);
+  const { isMobile, isLandscapeMobile, isCoarsePointer } = useMobileLayout();
   const [hoverHex, setHoverHex] = useState<{ col: number; row: number } | null>(null);
   const [hoverApproachHex, setHoverApproachHex] = useState<{
     col: number;
@@ -85,6 +88,19 @@ export const CombatView: React.FC<CombatViewProps> = ({
     dist: number;
     isCurrent: boolean;
   } | null>(null);
+  const [touchTarget, setTouchTarget] = useState<{
+    stackId: string;
+    col: number;
+    row: number;
+    approach: { col: number; row: number; dist: number; isCurrent: boolean } | null;
+  } | null>(null);
+  const lastTouchEndRef = useRef<number>(0);
+  const touchPressRef = useRef<{
+    x: number;
+    y: number;
+    longPressed: boolean;
+    timer: number | null;
+  }>({ x: 0, y: 0, longPressed: false, timer: null });
   const mouseCanvasPosRef = useRef<{ x: number; y: number } | null>(null);
   const [showSpellbook, setShowSpellbook] = useState(false);
   const [tacticsSelectedId, setTacticsSelectedId] = useState<string | null>(null);
@@ -135,8 +151,14 @@ export const CombatView: React.FC<CombatViewProps> = ({
         rafIdRef.current = null;
       }
       if (canvasTooltipTimerRef.current !== null) window.clearTimeout(canvasTooltipTimerRef.current);
+      if (touchPressRef.current.timer !== null) window.clearTimeout(touchPressRef.current.timer);
     };
   }, []);
+
+  // Clear locked touch target whenever turn, active stack, spell mode, or animation changes
+  useEffect(() => {
+    setTouchTarget(null);
+  }, [combat.activeStackId, combat.round, combat.selectedSpell, combat.finished, isAnimating, combat.tacticsPhase]);
 
   // Delayed battlefield unit hover tooltip (1.4s delay matching DelayedTooltip across the game)
   const hoveredFieldStack = useMemo(() => {
@@ -145,6 +167,13 @@ export const CombatView: React.FC<CombatViewProps> = ({
   }, [combat.stacks, hoverHex, isAnimating]);
 
   useEffect(() => {
+    if (isMobile || isCoarsePointer || touchTarget) {
+      if (canvasTooltipTimerRef.current !== null) {
+        window.clearTimeout(canvasTooltipTimerRef.current);
+        canvasTooltipTimerRef.current = null;
+      }
+      return;
+    }
     const sid = hoveredFieldStack?.id ?? null;
     if (sid === lastHoveredStackIdRef.current) return;
     lastHoveredStackIdRef.current = sid;
@@ -161,7 +190,7 @@ export const CombatView: React.FC<CombatViewProps> = ({
         y: lastMouseClientRef.current.y,
       });
     }, DEFAULT_TOOLTIP_DELAY_MS);
-  }, [hoveredFieldStack?.id]);
+  }, [hoveredFieldStack?.id, isMobile, isCoarsePointer, touchTarget]);
 
   const renderCombatStackTooltip = (st: CombatStack) => {
     const u = UNITS[st.unitId];
@@ -391,9 +420,10 @@ export const CombatView: React.FC<CombatViewProps> = ({
 
   // Hex geometry calculator
   const getLayout = (w: number, h: number) => {
-    const gridTop = h * 0.27;
-    const gridH = h * 0.7;
-    const gridW = w * 0.88;
+    const tightScreen = w <= 680 || h <= 420;
+    const gridTop = tightScreen ? h * 0.16 : h * 0.27;
+    const gridH = tightScreen ? h * 0.81 : h * 0.7;
+    const gridW = tightScreen ? w * 0.96 : w * 0.88;
     const radiusByW = gridW / ((HEX_COLS + 0.5) * Math.sqrt(3));
     const radiusByH = gridH / (HEX_ROWS * 1.5 + 0.5);
     const R = Math.min(radiusByW, radiusByH);
@@ -1192,19 +1222,20 @@ export const CombatView: React.FC<CombatViewProps> = ({
         drawStackStatusAuras(ctx, st, pose, nowPerf, R);
       }
 
-      // Stack Count Pill (hides smoothly when defeated count reaches 0)
+      // Stack Count Pill (hides smoothly when defeated count reaches 0; scales down cleanly on compact mobile hexes)
       if (pose.displayCount > 0) {
-        const badgeW = 38;
-        const badgeH = 17;
-        const bx = pose.x + (st.side === 'attacker' ? -R * 0.68 : R * 0.12);
-        const by = pose.y + R * 0.3 - pose.liftY * 0.4;
+        const badgeScale = Math.min(1, Math.max(0.6, R / 28));
+        const badgeW = Math.round(38 * badgeScale);
+        const badgeH = Math.round(17 * badgeScale);
+        const bx = pose.x + (st.side === 'attacker' ? -R * 0.68 : R * 0.1);
+        const by = pose.y + R * 0.28 - pose.liftY * 0.4;
         ctx.fillStyle = st.side === 'attacker' ? '#1d4ed8' : '#b91c1c';
         ctx.fillRect(bx, by, badgeW, badgeH);
         ctx.strokeStyle = isActive ? '#fde047' : '#f8fafc';
-        ctx.lineWidth = 1.4;
+        ctx.lineWidth = Math.max(1, 1.4 * badgeScale);
         ctx.strokeRect(bx, by, badgeW, badgeH);
         ctx.fillStyle = '#fff';
-        ctx.font = 'bold 11px Cinzel, serif';
+        ctx.font = `bold ${Math.max(9, Math.round(11 * badgeScale))}px Cinzel, serif`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(String(pose.displayCount), bx + badgeW / 2, by + badgeH / 2 + 0.5);
@@ -1608,10 +1639,38 @@ export const CombatView: React.FC<CombatViewProps> = ({
     return best;
   };
 
-  const handleCanvasClick = (e: React.MouseEvent) => {
+  const clearTouchTarget = () => {
+    setTouchTarget(null);
+    setHoverHex(null);
+    setHoverApproachHex(null);
+  };
+
+  const executeTouchTargetAttack = () => {
+    if (!touchTarget || isAnimating || !isHumanTurn || !activeStack) return;
+    const atkInfo = attackableMap.get(`${touchTarget.col},${touchTarget.row}`);
+    if (!atkInfo) {
+      clearTouchTarget();
+      return;
+    }
+    const cloned: CombatState = JSON.parse(JSON.stringify(combat));
+    const chosenApproach = atkInfo.isRanged ? null : touchTarget.approach;
+    const moveHex =
+      chosenApproach && !chosenApproach.isCurrent
+        ? { col: chosenApproach.col, row: chosenApproach.row }
+        : undefined;
+    if (performAttack(gameState, cloned, atkInfo.stack.id, moveHex)) {
+      clearTouchTarget();
+      commitAnimatedTransition(combat, cloned);
+    }
+  };
+
+  const handleHexAction = (clientX: number, clientY: number, isTouchInput: boolean) => {
     if (isAnimating) return;
-    const hex = pixelToHex(e.clientX, e.clientY);
-    if (!hex) return;
+    const hex = pixelToHex(clientX, clientY);
+    if (!hex) {
+      if (isTouchInput) clearTouchTarget();
+      return;
+    }
 
     // 0. Pre-Battle Tactics Positioning Phase!
     if (isTacticsPhase) {
@@ -1665,11 +1724,63 @@ export const CombatView: React.FC<CombatViewProps> = ({
       return;
     }
 
-    // 2. Attack an Enemy Stack (from exact cursor-selected directional melee hex!)
+    // 2. Touch Two-Tap Attack Preview & Directional Melee Selection
     const atkInfo = attackableMap.get(`${hex.col},${hex.row}`);
-    if (atkInfo) {
+    if (isTouchInput) {
+      // If a melee target is already previewed, tapping one of its valid approach hexes picks/confirms that direction!
+      if (touchTarget) {
+        const lockedInfo = attackableMap.get(`${touchTarget.col},${touchTarget.row}`);
+        if (lockedInfo && !lockedInfo.isRanged) {
+          const matchedApproach = lockedInfo.approachHexes.find(
+            (a) => a.col === hex.col && a.row === hex.row
+          );
+          if (matchedApproach) {
+            if (
+              touchTarget.approach &&
+              touchTarget.approach.col === matchedApproach.col &&
+              touchTarget.approach.row === matchedApproach.row
+            ) {
+              executeTouchTargetAttack();
+            } else {
+              setTouchTarget({ ...touchTarget, approach: matchedApproach });
+              setHoverHex({ col: touchTarget.col, row: touchTarget.row });
+              setHoverApproachHex(matchedApproach);
+            }
+            return;
+          }
+        }
+        // Tapping the same locked enemy a 2nd time confirms the attack!
+        if (atkInfo && atkInfo.stack.id === touchTarget.stackId) {
+          executeTouchTargetAttack();
+          return;
+        }
+      }
+
+      // Tapping an enemy for the 1st time opens live damage preview & highlights approach hexes
+      if (atkInfo) {
+        const bestApproach = atkInfo.isRanged
+          ? null
+          : atkInfo.approachHexes.find((a) => a.isCurrent) ??
+            pickApproachHexForMouse(clientX, clientY, hex) ??
+            atkInfo.approachHexes[0] ??
+            null;
+        setTouchTarget({
+          stackId: atkInfo.stack.id,
+          col: hex.col,
+          row: hex.row,
+          approach: bestApproach,
+        });
+        setHoverHex(hex);
+        setHoverApproachHex(bestApproach);
+        return;
+      }
+
+      // Tapping elsewhere clears touch target before checking move
+      if (touchTarget) clearTouchTarget();
+    } else if (atkInfo) {
+      // Desktop 1-click attack from exact cursor-selected directional melee hex
       const cloned: CombatState = JSON.parse(JSON.stringify(combat));
-      const chosenApproach = atkInfo.isRanged ? null : pickApproachHexForMouse(e.clientX, e.clientY, hex);
+      const chosenApproach = atkInfo.isRanged ? null : pickApproachHexForMouse(clientX, clientY, hex);
       const moveHex =
         chosenApproach && !chosenApproach.isCurrent
           ? { col: chosenApproach.col, row: chosenApproach.row }
@@ -1685,9 +1796,62 @@ export const CombatView: React.FC<CombatViewProps> = ({
     if (reachable.has(`${hex.col},${hex.row}`)) {
       const cloned: CombatState = JSON.parse(JSON.stringify(combat));
       if (performMove(gameState, cloned, hex.col, hex.row)) {
+        clearTouchTarget();
         commitAnimatedTransition(combat, cloned);
       }
     }
+  };
+
+  const handleCanvasClick = (e: React.MouseEvent) => {
+    if (Date.now() - lastTouchEndRef.current < 500) return;
+    handleHexAction(e.clientX, e.clientY, isCoarsePointer);
+  };
+
+  const handleCanvasTouchStart = (e: React.TouchEvent) => {
+    if (e.touches.length !== 1) return;
+    setCanvasHoverTooltip(null);
+    const t = e.touches[0];
+    if (touchPressRef.current.timer !== null) window.clearTimeout(touchPressRef.current.timer);
+    touchPressRef.current = {
+      x: t.clientX,
+      y: t.clientY,
+      longPressed: false,
+      timer: window.setTimeout(() => {
+        const hex = pixelToHex(t.clientX, t.clientY);
+        if (!hex) return;
+        const st = combat.stacks.find((s) => s.count > 0 && s.col === hex.col && s.row === hex.row);
+        if (st) {
+          touchPressRef.current.longPressed = true;
+          setCanvasHoverTooltip({ stackId: st.id, x: t.clientX, y: t.clientY });
+        }
+      }, 420),
+    };
+  };
+
+  const handleCanvasTouchMove = (e: React.TouchEvent) => {
+    if (touchPressRef.current.timer !== null && e.touches.length === 1) {
+      const t = e.touches[0];
+      if (Math.hypot(t.clientX - touchPressRef.current.x, t.clientY - touchPressRef.current.y) > 12) {
+        window.clearTimeout(touchPressRef.current.timer);
+        touchPressRef.current.timer = null;
+      }
+    }
+  };
+
+  const handleCanvasTouchEnd = (e: React.TouchEvent) => {
+    lastTouchEndRef.current = Date.now();
+    if (touchPressRef.current.timer !== null) {
+      window.clearTimeout(touchPressRef.current.timer);
+      touchPressRef.current.timer = null;
+    }
+    if (touchPressRef.current.longPressed) {
+      touchPressRef.current.longPressed = false;
+      return;
+    }
+    const t = e.changedTouches[0];
+    if (!t) return;
+    if (Math.hypot(t.clientX - touchPressRef.current.x, t.clientY - touchPressRef.current.y) > 22) return;
+    handleHexAction(t.clientX, t.clientY, true);
   };
 
   const handleAutoFinish = () => {
@@ -1713,95 +1877,176 @@ export const CombatView: React.FC<CombatViewProps> = ({
     <div className="combat-overlay">
       {/* Top Combat Header */}
       <div className="combat-header">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? 6 : 10, minWidth: 0 }}>
           {attackerHero && (
             <img
               src={attackerHero.portrait}
               alt={attackerHero.name}
-              style={{ width: 38, height: 38, borderRadius: 5, border: '2px solid #3b82f6', objectFit: 'cover' }}
+              style={{
+                width: isMobile ? 30 : 38,
+                height: isMobile ? 30 : 38,
+                borderRadius: 5,
+                border: '2px solid #3b82f6',
+                objectFit: 'cover',
+                flexShrink: 0,
+              }}
             />
           )}
-          <div>
-            <div className="font-heading" style={{ fontSize: 17, color: '#93c5fd', fontWeight: 700 }}>
+          <div style={{ minWidth: 0 }}>
+            <div
+              className="font-heading"
+              style={{
+                fontSize: isMobile ? 13 : 17,
+                color: '#93c5fd',
+                fontWeight: 700,
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                maxWidth: isMobile ? 96 : undefined,
+              }}
+            >
               {attackerHero?.name ?? 'Attacker'}
             </div>
-            <div style={{ fontSize: 14, color: '#cbd5e1' }}>
-              Mana: {attackerHero?.mana ?? 0}/{attackerHero?.maxMana ?? 0}
+            <div style={{ fontSize: isMobile ? 11 : 14, color: '#cbd5e1', whiteSpace: 'nowrap' }}>
+              MP {attackerHero?.mana ?? 0}/{attackerHero?.maxMana ?? 0}
             </div>
           </div>
         </div>
 
-        <div style={{ textAlign: 'center' }}>
-          <div className="font-display" style={{ fontSize: 20, color: '#fde047' }}>
-            {combat.context.isSiege ? `Castle Siege — Round ${combat.round}` : `Battle — Round ${combat.round}`}
+        <div style={{ textAlign: 'center', minWidth: 0, flex: '1 1 auto', padding: '0 6px' }}>
+          <div
+            className="font-display"
+            style={{
+              fontSize: isMobile ? 14 : 20,
+              color: '#fde047',
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+            }}
+          >
+            {combat.context.isSiege
+              ? isMobile
+                ? `Siege · R${combat.round}`
+                : `Castle Siege — Round ${combat.round}`
+              : isMobile
+                ? `Round ${combat.round}`
+                : `Battle — Round ${combat.round}`}
           </div>
           {combat.selectedSpell ? (
-            <div style={{ fontSize: 14, color: '#facc15' }}>
-              Casting {SPELLS[combat.selectedSpell].name} —{' '}
-              {combat.selectedSpell === 'teleport' && !combat.teleportSourceStackId
-                ? 'Click an ally stack to teleport'
-                : 'Click target hex (Esc to cancel)'}
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: isMobile ? 11 : 14, color: '#facc15' }}>
+              <span>
+                {SPELLS[combat.selectedSpell].name}
+                {combat.selectedSpell === 'teleport' && !combat.teleportSourceStackId
+                  ? ' — Tap ally'
+                  : isMobile
+                    ? ' — Tap hex'
+                    : ' — Click target hex (Esc to cancel)'}
+              </span>
+              <button
+                className="hmm-btn hmm-btn-danger hmm-btn-sm"
+                style={{ padding: '1px 7px', fontSize: 11 }}
+                onClick={() => onUpdateCombat({ ...combat, selectedSpell: null, teleportSourceStackId: null })}
+              >
+                Cancel
+              </button>
             </div>
           ) : isTacticsPhase ? (
-            <div style={{ fontSize: 14, color: '#93c5fd' }}>
-              Tactics Phase — Click stacks to reposition your formation
+            <div style={{ fontSize: isMobile ? 11 : 14, color: '#93c5fd', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              {isMobile ? 'Tactics — Tap to arrange' : 'Tactics Phase — Click stacks to reposition your formation'}
             </div>
           ) : (
-            <div style={{ fontSize: 14, color: autoPlay ? '#fde047' : isHumanTurn ? '#86efac' : '#fca5a5' }}>
+            <div
+              style={{
+                fontSize: isMobile ? 11 : 14,
+                color: autoPlay ? '#fde047' : isHumanTurn ? '#86efac' : '#fca5a5',
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+              }}
+            >
               {combat.finished
                 ? 'Battle Concluded'
                 : autoPlay
                   ? 'Auto-Play Active'
                   : isHumanTurn && activeUnit
-                    ? `Your Turn: ${activeStack!.count} ${activeUnit.plural}`
+                    ? `${activeStack!.count} ${activeUnit.plural}`
                     : `Enemy Acting...`}
             </div>
           )}
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? 5 : 10, flexShrink: 0 }}>
           <DelayedTooltip content="Royal Codex & Bestiary (?)">
-            <button className="hmm-btn hmm-btn-sm" style={{ width: 88 }} onClick={onOpenCodex}>
-              Codex
+            <button
+              className="hmm-btn hmm-btn-sm"
+              aria-label="Royal Codex"
+              style={isMobile ? { padding: '5px 8px' } : { width: 88 }}
+              onClick={onOpenCodex}
+            >
+              {isMobile ? <BookOpen size={15} /> : 'Codex'}
             </button>
           </DelayedTooltip>
           {meleeActions && (
-            <button className="hmm-btn hmm-btn-sm" style={{ width: 88 }} onClick={meleeActions.onConfigure}>
-              Back
+            <button
+              className="hmm-btn hmm-btn-sm"
+              aria-label="Back to Melee Setup"
+              style={isMobile ? { padding: '5px 8px' } : { width: 88 }}
+              onClick={meleeActions.onConfigure}
+            >
+              {isMobile ? <ChevronLeft size={15} /> : 'Back'}
             </button>
           )}
-          <div style={{ textAlign: 'right' }}>
-            <div className="font-heading" style={{ fontSize: 17, color: '#fca5a5', fontWeight: 700 }}>
-              {combat.context.defenderName}
+          {!isMobile && (
+            <div style={{ textAlign: 'right' }}>
+              <div className="font-heading" style={{ fontSize: 17, color: '#fca5a5', fontWeight: 700 }}>
+                {combat.context.defenderName}
+              </div>
+              <div style={{ fontSize: 14, color: '#cbd5e1' }}>
+                {defenderHero ? `Mana: ${defenderHero.mana}/${defenderHero.maxMana}` : ''}
+                {defenderHero && combat.siege ? ' · ' : ''}
+                {combat.siege
+                  ? `Fort Lv.${combat.siege.fortLevel} · ${combat.siege.arrowTowers} Tower(s)`
+                  : !defenderHero
+                    ? 'Defending Force'
+                    : ''}
+              </div>
             </div>
-            <div style={{ fontSize: 14, color: '#cbd5e1' }}>
-              {defenderHero ? `Mana: ${defenderHero.mana}/${defenderHero.maxMana}` : ''}
-              {defenderHero && combat.siege ? ' · ' : ''}
-              {combat.siege
-                ? `Fort Lv.${combat.siege.fortLevel} · ${combat.siege.arrowTowers} Tower(s)`
-                : !defenderHero
-                  ? 'Defending Force'
-                  : ''}
-            </div>
-          </div>
+          )}
           {combat.context.defenderPortrait && (
             <img
               src={combat.context.defenderPortrait}
               alt={combat.context.defenderName}
-              style={{ width: 38, height: 38, borderRadius: 5, border: '2px solid #ef4444', objectFit: 'cover' }}
+              style={{
+                width: isMobile ? 30 : 38,
+                height: isMobile ? 30 : 38,
+                borderRadius: 5,
+                border: '2px solid #ef4444',
+                objectFit: 'cover',
+              }}
             />
           )}
         </div>
       </div>
 
       {/* Center 11×9 Hex Canvas */}
-      <div ref={wrapRef} style={{ position: 'relative', overflow: 'hidden', width: '100%', height: '100%' }}>
+      <div
+        ref={wrapRef}
+        style={{
+          position: 'relative',
+          overflow: 'hidden',
+          width: '100%',
+          maxWidth: '100%',
+          minWidth: 0,
+          height: '100%',
+        }}
+      >
         <canvas
           ref={canvasRef}
           style={{
             width: '100%',
             height: '100%',
             display: 'block',
+            touchAction: 'none',
             cursor: combat.selectedSpell
               ? 'crosshair'
               : hoverApproachHex
@@ -1809,6 +2054,7 @@ export const CombatView: React.FC<CombatViewProps> = ({
                 : 'pointer',
           }}
           onMouseMove={(e) => {
+            if (Date.now() - lastTouchEndRef.current < 500 || touchTarget) return;
             lastMouseClientRef.current = { x: e.clientX, y: e.clientY };
             setCanvasHoverTooltip((prev) => (prev ? { ...prev, x: e.clientX, y: e.clientY } : null));
             const canvas = canvasRef.current;
@@ -1821,6 +2067,7 @@ export const CombatView: React.FC<CombatViewProps> = ({
             setHoverApproachHex(pickApproachHexForMouse(e.clientX, e.clientY, hex));
           }}
           onMouseLeave={() => {
+            if (touchTarget) return;
             mouseCanvasPosRef.current = null;
             setHoverHex(null);
             setHoverApproachHex(null);
@@ -1828,6 +2075,10 @@ export const CombatView: React.FC<CombatViewProps> = ({
           }}
           onMouseDown={() => setCanvasHoverTooltip(null)}
           onClick={handleCanvasClick}
+          onTouchStart={handleCanvasTouchStart}
+          onTouchMove={handleCanvasTouchMove}
+          onTouchEnd={handleCanvasTouchEnd}
+          onTouchCancel={handleCanvasTouchEnd}
         />
 
         {/* PRE-BATTLE TACTICS PHASE BAR */}
@@ -1836,23 +2087,24 @@ export const CombatView: React.FC<CombatViewProps> = ({
             className="hmm-panel"
             style={{
               position: 'absolute',
-              top: 12,
+              top: isMobile ? 6 : 12,
               left: '50%',
               transform: 'translateX(-50%)',
-              padding: '8px 16px',
+              padding: isMobile ? '5px 10px' : '8px 16px',
               display: 'flex',
               alignItems: 'center',
-              gap: 14,
+              gap: isMobile ? 8 : 14,
+              maxWidth: 'calc(100vw - 16px)',
               background: 'rgba(18, 12, 8, 0.94)',
               zIndex: 10,
             }}
           >
-            <span className="font-heading" style={{ fontSize: 15, color: '#fde047' }}>
-              {tacticsSelectedId ? 'Click a highlighted hex to move or swap' : 'Position Your Army'}
+            <span className="font-heading" style={{ fontSize: isMobile ? 12 : 15, color: '#fde047' }}>
+              {tacticsSelectedId ? 'Tap highlighted hex to move/swap' : 'Position Your Army'}
             </span>
             <button
               className="hmm-btn hmm-btn-gold hmm-btn-sm"
-              style={{ width: 148, fontSize: 15 }}
+              style={{ width: isMobile ? 'auto' : 148, padding: isMobile ? '5px 12px' : undefined, fontSize: isMobile ? 13 : 15, flexShrink: 0 }}
               onClick={handleBeginBattleFromTactics}
             >
               Begin Battle
@@ -1860,70 +2112,252 @@ export const CombatView: React.FC<CombatViewProps> = ({
           </div>
         )}
 
-        {/* LIVE DAMAGE & RETALIATION PREVIEW BANNER */}
+        {/* LIVE DAMAGE & RETALIATION PREVIEW BANNER (Top of Battlefield — flattened in mobile landscape!) */}
         {hoverPreview && (
           <div
             className="hmm-panel"
             style={{
               position: 'absolute',
-              top: 10,
+              top: isLandscapeMobile ? 4 : isMobile ? 6 : 10,
               left: '50%',
               transform: 'translateX(-50%)',
-              padding: '7px 14px',
+              padding: isLandscapeMobile ? '3px 9px' : isMobile ? '6px 10px' : '7px 14px',
               display: 'flex',
               alignItems: 'center',
-              gap: 14,
-              pointerEvents: 'none',
-              background: 'rgba(18, 12, 8, 0.94)',
+              flexWrap: isLandscapeMobile ? 'nowrap' : isMobile ? 'wrap' : 'nowrap',
+              justifyContent: 'center',
+              gap: isLandscapeMobile ? 8 : isMobile ? 8 : 14,
+              maxWidth: 'calc(100% - 12px)',
+              pointerEvents: touchTarget ? 'auto' : 'none',
+              background: 'rgba(18, 12, 8, 0.95)',
+              zIndex: 12,
             }}
           >
-            <div>
-              <span className="font-heading" style={{ color: '#fde047', fontSize: 13 }}>
-                {hoverPreview.preview.isRanged ? '🏹 Shoot' : '⚔️ Strike'}{' '}
-                {UNITS[hoverPreview.target.unitId].plural}
-              </span>
-              {hoverPreview.preview.rangePenalty && (
-                <span style={{ fontSize: 11, color: '#fb923c', marginLeft: 6 }}>(Range Penalty)</span>
-              )}
-              <div style={{ fontSize: 13, color: '#f8fafc' }}>
-                Damage: <strong>{hoverPreview.preview.minDmg}–{hoverPreview.preview.maxDmg}</strong> • Kills:{' '}
-                <strong style={{ color: '#86efac' }}>
-                  {hoverPreview.preview.minKills}–{hoverPreview.preview.maxKills}
-                </strong>
-              </div>
-            </div>
-            <div
-              style={{
-                borderLeft: '1px solid #6b4e22',
-                paddingLeft: 12,
-                fontSize: 12,
-                color: hoverPreview.preview.willRetaliate ? '#fca5a5' : '#4ade80',
-              }}
-            >
-              {hoverPreview.preview.willRetaliate ? (
-                <>
-                  ⚠️ <strong>Retaliates!</strong>
-                  <div>
-                    {hoverPreview.preview.retMinDmg}–{hoverPreview.preview.retMaxDmg} dmg (
-                    {hoverPreview.preview.retMinKills}–{hoverPreview.preview.retMaxKills} lost)
+            {isLandscapeMobile ? (
+              <>
+                <span className="font-heading" style={{ color: '#fde047', fontSize: 11.5, whiteSpace: 'nowrap' }}>
+                  {hoverPreview.preview.isRanged ? '🏹' : '⚔️'} {UNITS[hoverPreview.target.unitId].plural}
+                </span>
+                <span style={{ fontSize: 11.5, color: '#f8fafc', whiteSpace: 'nowrap' }}>
+                  Dmg <strong>{hoverPreview.preview.minDmg}–{hoverPreview.preview.maxDmg}</strong> · Kills{' '}
+                  <strong style={{ color: '#86efac' }}>
+                    {hoverPreview.preview.minKills}–{hoverPreview.preview.maxKills}
+                  </strong>
+                </span>
+                <span
+                  style={{
+                    borderLeft: '1px solid #6b4e22',
+                    paddingLeft: 8,
+                    fontSize: 11,
+                    whiteSpace: 'nowrap',
+                    color: hoverPreview.preview.willRetaliate ? '#fca5a5' : '#4ade80',
+                  }}
+                >
+                  {hoverPreview.preview.willRetaliate
+                    ? `⚠️ Retal ${hoverPreview.preview.retMinDmg}–${hoverPreview.preview.retMaxDmg} (${hoverPreview.preview.retMinKills}–${hoverPreview.preview.retMaxKills})`
+                    : '✓ No Retal'}
+                </span>
+              </>
+            ) : (
+              <>
+                <div>
+                  <span className="font-heading" style={{ color: '#fde047', fontSize: isMobile ? 12 : 13 }}>
+                    {hoverPreview.preview.isRanged ? '🏹 Shoot' : '⚔️ Strike'}{' '}
+                    {UNITS[hoverPreview.target.unitId].plural}
+                  </span>
+                  {hoverPreview.preview.rangePenalty && (
+                    <span style={{ fontSize: 11, color: '#fb923c', marginLeft: 5 }}>(Range Penalty)</span>
+                  )}
+                  <div style={{ fontSize: isMobile ? 12 : 13, color: '#f8fafc' }}>
+                    Dmg <strong>{hoverPreview.preview.minDmg}–{hoverPreview.preview.maxDmg}</strong> • Kills{' '}
+                    <strong style={{ color: '#86efac' }}>
+                      {hoverPreview.preview.minKills}–{hoverPreview.preview.maxKills}
+                    </strong>
                   </div>
-                </>
-              ) : (
-                <strong>✓ No Retaliation</strong>
-              )}
-            </div>
+                </div>
+                <div
+                  style={{
+                    borderLeft: '1px solid #6b4e22',
+                    paddingLeft: isMobile ? 8 : 12,
+                    fontSize: 12,
+                    color: hoverPreview.preview.willRetaliate ? '#fca5a5' : '#4ade80',
+                  }}
+                >
+                  {hoverPreview.preview.willRetaliate ? (
+                    <>
+                      ⚠️ <strong>Retaliates!</strong>
+                      <div>
+                        {hoverPreview.preview.retMinDmg}–{hoverPreview.preview.retMaxDmg} dmg (
+                        {hoverPreview.preview.retMinKills}–{hoverPreview.preview.retMaxKills} lost)
+                      </div>
+                    </>
+                  ) : (
+                    <strong>✓ No Retaliation</strong>
+                  )}
+                </div>
+              </>
+            )}
+            {touchTarget && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
+                <button
+                  className="hmm-btn hmm-btn-danger hmm-btn-sm"
+                  style={{
+                    padding: isLandscapeMobile ? '3px 9px' : '5px 12px',
+                    fontSize: isLandscapeMobile ? 12 : 13,
+                  }}
+                  onClick={executeTouchTargetAttack}
+                >
+                  {hoverPreview.preview.isRanged ? 'Shoot' : 'Attack'}
+                </button>
+                <button
+                  className="hmm-btn hmm-btn-sm"
+                  aria-label="Cancel target"
+                  style={{ padding: isLandscapeMobile ? '3px 6px' : '5px 8px' }}
+                  onClick={clearTouchTarget}
+                >
+                  <X size={isLandscapeMobile ? 13 : 14} />
+                </button>
+              </div>
+            )}
           </div>
         )}
+
+        {/* MOBILE BOTTOM-ANCHORED UNIT INSPECT BAR (never clashes with top Attack Confirmation!) */}
+        {(isMobile || isCoarsePointer) &&
+          (() => {
+            const inspectId = canvasHoverTooltip?.stackId ?? touchTarget?.stackId ?? null;
+            if (!inspectId) return null;
+            const st = combat.stacks.find((s) => s.id === inspectId && s.count > 0);
+            if (!st) return null;
+            const u = UNITS[st.unitId];
+            const effects: string[] = [];
+            if (st.isDefending) effects.push('Defending');
+            if (st.hasteRounds > 0) effects.push(`Haste(${st.hasteRounds})`);
+            if (st.slowRounds > 0) effects.push(`Slow(${st.slowRounds})`);
+            if (st.blessRounds > 0) effects.push(`Bless(${st.blessRounds})`);
+            if (st.curseRounds > 0) effects.push(`Curse(${st.curseRounds})`);
+            if (st.shieldRounds > 0) effects.push(`Shield(${st.shieldRounds})`);
+            if (st.blindRounds > 0) effects.push(`Blind(${st.blindRounds})`);
+            const traitNames = u.traits.map((t) => TRAIT_LABELS[t].name);
+
+            return (
+              <div
+                className="hmm-panel"
+                style={{
+                  position: 'absolute',
+                  bottom: isLandscapeMobile ? 4 : 6,
+                  left: '50%',
+                  transform: 'translateX(-50%)',
+                  maxWidth: 'calc(100% - 12px)',
+                  padding: isLandscapeMobile ? '3px 10px' : '5px 10px',
+                  background: 'rgba(18, 12, 8, 0.94)',
+                  zIndex: 11,
+                  pointerEvents: canvasHoverTooltip && !touchTarget ? 'auto' : 'none',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: isLandscapeMobile ? 8 : 9,
+                }}
+              >
+                <img
+                  src={u.sprite}
+                  alt={u.name}
+                  style={{
+                    width: isLandscapeMobile ? 22 : 28,
+                    height: isLandscapeMobile ? 22 : 28,
+                    objectFit: 'contain',
+                    flexShrink: 0,
+                  }}
+                />
+                {isLandscapeMobile ? (
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 8,
+                      fontSize: 11.5,
+                      color: '#f5ead6',
+                      whiteSpace: 'nowrap',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                    }}
+                  >
+                    <strong className="font-heading" style={{ color: '#fde047' }}>
+                      {st.count} {st.count === 1 ? u.name : u.plural}
+                    </strong>
+                    <span style={{ color: '#fde68a' }}>
+                      HP {st.currentHp}/{st.maxHp}
+                    </span>
+                    <span>
+                      Atk {u.attack} · Def {u.defense} · Dmg {u.minDmg}–{u.maxDmg} · Spd {u.speed}
+                      {u.shots > 0 ? ` · Shots ${st.shotsLeft}/${u.shots}` : ''}
+                    </span>
+                    {traitNames.length > 0 && (
+                      <span style={{ color: '#93c5fd' }}>{traitNames.join(', ')}</span>
+                    )}
+                    {effects.length > 0 && (
+                      <span style={{ color: '#c4b5fd' }}>{effects.join(' · ')}</span>
+                    )}
+                  </div>
+                ) : (
+                  <div style={{ minWidth: 0, flex: '1 1 auto', lineHeight: 1.28 }}>
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 8,
+                        flexWrap: 'wrap',
+                      }}
+                    >
+                      <strong className="font-heading" style={{ color: '#fde047', fontSize: 12.5 }}>
+                        {st.count} {st.count === 1 ? u.name : u.plural} (T{u.tier})
+                      </strong>
+                      <span style={{ color: '#fde68a', fontSize: 11.5 }}>
+                        HP <strong>{st.currentHp}/{st.maxHp}</strong>
+                        {u.shots > 0 ? ` · Shots ${st.shotsLeft}/${u.shots}` : ''}
+                      </span>
+                    </div>
+                    <div style={{ fontSize: 11.5, color: '#f5ead6' }}>
+                      Atk {u.attack} · Def {u.defense} · Dmg {u.minDmg}–{u.maxDmg} · Spd {u.speed}
+                    </div>
+                    {(traitNames.length > 0 || effects.length > 0) && (
+                      <div style={{ fontSize: 11, color: '#93c5fd', marginTop: 1 }}>
+                        {traitNames.join(' · ')}
+                        {traitNames.length > 0 && effects.length > 0 ? ' · ' : ''}
+                        {effects.length > 0 && <span style={{ color: '#c4b5fd' }}>{effects.join(' · ')}</span>}
+                      </div>
+                    )}
+                  </div>
+                )}
+                {canvasHoverTooltip && !touchTarget && (
+                  <button
+                    className="hmm-btn hmm-btn-sm"
+                    aria-label="Close unit info"
+                    style={{ padding: '2px 6px', flexShrink: 0 }}
+                    onClick={() => setCanvasHoverTooltip(null)}
+                  >
+                    <X size={13} />
+                  </button>
+                )}
+              </div>
+            );
+          })()}
       </div>
 
-      {/* Bottom Footer: Action Controls + Initiative Ribbon + Combat Log */}
+      {/* Bottom Footer: Action Controls + Initiative Ribbon */}
       <div className="combat-footer">
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
-            <DelayedTooltip content="Wait until the end of the round (W)">
+        <div className="combat-controls-group">
+          {isMobile ? (
+            <div className="combat-mobile-actions">
+              <button
+                className="hmm-btn hmm-btn-gold hmm-btn-sm"
+                disabled={!humanCanCast || isAnimating}
+                onClick={() => setShowSpellbook(true)}
+              >
+                Spells
+              </button>
               <button
                 className="hmm-btn hmm-btn-sm"
-                style={{ width: '100%' }}
                 disabled={!isHumanTurn || isAnimating || Boolean(activeStack?.hasWaited)}
                 onClick={() => {
                   const c: CombatState = JSON.parse(JSON.stringify(combat));
@@ -1932,11 +2366,8 @@ export const CombatView: React.FC<CombatViewProps> = ({
               >
                 Wait
               </button>
-            </DelayedTooltip>
-            <DelayedTooltip content="Brace for impact: +35% Defense this round (D)">
               <button
                 className="hmm-btn hmm-btn-sm"
-                style={{ width: '100%' }}
                 disabled={!isHumanTurn || isAnimating}
                 onClick={() => {
                   const c: CombatState = JSON.parse(JSON.stringify(combat));
@@ -1945,83 +2376,148 @@ export const CombatView: React.FC<CombatViewProps> = ({
               >
                 Defend
               </button>
-            </DelayedTooltip>
-            <DelayedTooltip content="Open Hero Spellbook (S)">
-              <button
-                className="hmm-btn hmm-btn-gold hmm-btn-sm"
-                style={{ width: '100%' }}
-                disabled={!humanCanCast || isAnimating}
-                onClick={() => setShowSpellbook(true)}
-              >
-                Spells
-              </button>
-            </DelayedTooltip>
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
-            <DelayedTooltip
-              content={
-                autoPlay
-                  ? 'Resume manual control of your troops (A / Esc)'
-                  : 'Watch the AI command your army live with full animations (A)'
-              }
-            >
               <button
                 className={`hmm-btn ${autoPlay ? 'hmm-btn-gold' : 'hmm-btn-green'} hmm-btn-sm`}
-                style={{ width: '100%' }}
                 disabled={combat.finished}
                 onClick={handleToggleAutoPlay}
               >
-                {autoPlay ? 'Stop Auto' : 'Auto-Play'}
+                {autoPlay ? 'Stop' : 'Auto'}
               </button>
-            </DelayedTooltip>
-            <DelayedTooltip content="Instantly resolve the rest of the battle without animations">
               <button
                 className="hmm-btn hmm-btn-green hmm-btn-sm"
-                style={{ width: '100%' }}
                 disabled={combat.finished}
                 onClick={handleAutoFinish}
               >
-                Auto-Finish
+                Finish
               </button>
-            </DelayedTooltip>
-          </div>
-          {!meleeActions && (
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
-              <DelayedTooltip content="Flee battle: saves your Hero, XP, skills & artifacts to your Tavern (forfeits remaining troops).">
-                <button
-                  className="hmm-btn hmm-btn-danger hmm-btn-sm"
-                  style={{ width: '100%' }}
-                  disabled={!canRetreat}
-                  onClick={() => setConfirmFlee('retreat')}
+              {!meleeActions && (
+                <>
+                  <button
+                    className="hmm-btn hmm-btn-danger hmm-btn-sm"
+                    disabled={!canRetreat}
+                    onClick={() => setConfirmFlee('retreat')}
+                  >
+                    Retreat
+                  </button>
+                  <button
+                    className="hmm-btn hmm-btn-sm"
+                    disabled={!canSurrender}
+                    onClick={() => setConfirmFlee('surrender')}
+                  >
+                    Surrender
+                  </button>
+                </>
+              )}
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
+                <DelayedTooltip content="Wait until the end of the round (W)">
+                  <button
+                    className="hmm-btn hmm-btn-sm"
+                    style={{ width: '100%' }}
+                    disabled={!isHumanTurn || isAnimating || Boolean(activeStack?.hasWaited)}
+                    onClick={() => {
+                      const c: CombatState = JSON.parse(JSON.stringify(combat));
+                      if (performWait(gameState, c)) commitAnimatedTransition(combat, c);
+                    }}
+                  >
+                    Wait
+                  </button>
+                </DelayedTooltip>
+                <DelayedTooltip content="Brace for impact: +35% Defense this round (D)">
+                  <button
+                    className="hmm-btn hmm-btn-sm"
+                    style={{ width: '100%' }}
+                    disabled={!isHumanTurn || isAnimating}
+                    onClick={() => {
+                      const c: CombatState = JSON.parse(JSON.stringify(combat));
+                      if (performDefend(gameState, c)) commitAnimatedTransition(combat, c);
+                    }}
+                  >
+                    Defend
+                  </button>
+                </DelayedTooltip>
+                <DelayedTooltip content="Open Hero Spellbook (S)">
+                  <button
+                    className="hmm-btn hmm-btn-gold hmm-btn-sm"
+                    style={{ width: '100%' }}
+                    disabled={!humanCanCast || isAnimating}
+                    onClick={() => setShowSpellbook(true)}
+                  >
+                    Spells
+                  </button>
+                </DelayedTooltip>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+                <DelayedTooltip
+                  content={
+                    autoPlay
+                      ? 'Resume manual control of your troops (A / Esc)'
+                      : 'Watch the AI command your army live with full animations (A)'
+                  }
                 >
-                  Retreat
-                </button>
-              </DelayedTooltip>
-              <DelayedTooltip
-                content={
-                  canSurrender
-                    ? `Pay ${surrenderCost.toLocaleString()} Gold ransom to withdraw safely with your surviving army.`
-                    : `Requires enemy Hero/Town and ${surrenderCost.toLocaleString()} Gold.`
-                }
-              >
-                <button
-                  className="hmm-btn hmm-btn-sm"
-                  style={{ width: '100%' }}
-                  disabled={!canSurrender}
-                  onClick={() => setConfirmFlee('surrender')}
-                >
-                  Surrender
-                </button>
-              </DelayedTooltip>
+                  <button
+                    className={`hmm-btn ${autoPlay ? 'hmm-btn-gold' : 'hmm-btn-green'} hmm-btn-sm`}
+                    style={{ width: '100%' }}
+                    disabled={combat.finished}
+                    onClick={handleToggleAutoPlay}
+                  >
+                    {autoPlay ? 'Stop Auto' : 'Auto-Play'}
+                  </button>
+                </DelayedTooltip>
+                <DelayedTooltip content="Instantly resolve the rest of the battle without animations">
+                  <button
+                    className="hmm-btn hmm-btn-green hmm-btn-sm"
+                    style={{ width: '100%' }}
+                    disabled={combat.finished}
+                    onClick={handleAutoFinish}
+                  >
+                    Auto-Finish
+                  </button>
+                </DelayedTooltip>
+              </div>
+              {!meleeActions && (
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+                  <DelayedTooltip content="Flee battle: saves your Hero, XP, skills & artifacts to your Tavern (forfeits remaining troops).">
+                    <button
+                      className="hmm-btn hmm-btn-danger hmm-btn-sm"
+                      style={{ width: '100%' }}
+                      disabled={!canRetreat}
+                      onClick={() => setConfirmFlee('retreat')}
+                    >
+                      Retreat
+                    </button>
+                  </DelayedTooltip>
+                  <DelayedTooltip
+                    content={
+                      canSurrender
+                        ? `Pay ${surrenderCost.toLocaleString()} Gold ransom to withdraw safely with your surviving army.`
+                        : `Requires enemy Hero/Town and ${surrenderCost.toLocaleString()} Gold.`
+                    }
+                  >
+                    <button
+                      className="hmm-btn hmm-btn-sm"
+                      style={{ width: '100%' }}
+                      disabled={!canSurrender}
+                      onClick={() => setConfirmFlee('surrender')}
+                    >
+                      Surrender
+                    </button>
+                  </DelayedTooltip>
+                </div>
+              )}
             </div>
           )}
         </div>
 
         {/* Initiative Order Ribbon */}
         <div style={{ minWidth: 0 }}>
-          <div className="font-heading" style={{ fontSize: 11, color: '#c2b08e', marginBottom: 2 }}>
-            TURN ORDER (ROUND {combat.round})
-          </div>
+          {!isMobile && (
+            <div className="font-heading" style={{ fontSize: 11, color: '#c2b08e', marginBottom: 2 }}>
+              TURN ORDER (ROUND {combat.round})
+            </div>
+          )}
           <div className="initiative-ribbon">
             {combat.turnOrder.map((id) => {
               const st = combat.stacks.find((s) => s.id === id);
@@ -2033,7 +2529,11 @@ export const CombatView: React.FC<CombatViewProps> = ({
                   content={renderCombatStackTooltip(st)}
                 >
                   <div className={`init-card ${st.side} ${id === combat.activeStackId ? 'active' : ''}`}>
-                    <img src={u.sprite} alt={u.name} style={{ width: 42, height: 42, objectFit: 'contain' }} />
+                    <img
+                      src={u.sprite}
+                      alt={u.name}
+                      style={{ width: isMobile ? 32 : 42, height: isMobile ? 32 : 42, objectFit: 'contain' }}
+                    />
                     <span className="army-count-badge">{st.count}</span>
                   </div>
                 </DelayedTooltip>
@@ -2043,8 +2543,8 @@ export const CombatView: React.FC<CombatViewProps> = ({
         </div>
       </div>
 
-      {/* Delayed Hover Tooltip for Units Directly on the Battlefield */}
-      {canvasHoverTooltip &&
+      {/* Delayed Hover Tooltip for Units Directly on the Battlefield (Desktop mouse only; mobile uses bottom strip) */}
+      {!isMobile && !isCoarsePointer && canvasHoverTooltip &&
         (() => {
           const st = combat.stacks.find((s) => s.id === canvasHoverTooltip.stackId && s.count > 0);
           if (!st) return null;

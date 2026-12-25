@@ -682,6 +682,7 @@ export function App() {
         state={game}
         onOpenKingdomOverview={() => setOpenKingdomOverview(true)}
         onOpenCodex={() => setOpenCodex(true)}
+        onReturnToTitle={() => setGame(null)}
       />
 
       <AdventureCanvas
@@ -691,6 +692,7 @@ export function App() {
         onTileClick={handleTileClick}
         onTileDoubleClick={handleTileDoubleClick}
         onCameraChange={setCameraView}
+        onOpenHeroModal={() => selectedHero && setOpenHeroModal(true)}
       />
 
       <SidebarHUD

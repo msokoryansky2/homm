@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { BookOpen } from 'lucide-react';
 import { ARTIFACTS } from '../engine/data/artifacts';
 import { FACTIONS, getHeroSpecialty } from '../engine/data/factions';
 import { SECONDARY_SKILLS, SKILL_RANK_NAMES } from '../engine/data/skills';
@@ -7,6 +8,7 @@ import { canOptimizeHeroArtifacts, getHeroEffectiveStats, xpForLevel } from '../
 import { getDisplayMovement } from '../engine/pathfinding';
 import { ArtifactSlot, Hero, SecondarySkillId } from '../engine/types';
 import { DelayedTooltip, UnitTooltipContent } from './DelayedTooltip';
+import { useMobileLayout } from './useMobile';
 
 interface HeroModalProps {
   hero: Hero;
@@ -49,6 +51,7 @@ export const HeroModal: React.FC<HeroModalProps> = ({
   onSplitStack,
   onDismissStack,
 }) => {
+  const { isMobile } = useMobileLayout();
   const [selectedSlot, setSelectedSlot] = useState<number | null>(null);
   const [dragOverSlot, setDragOverSlot] = useState<number | null>(null);
   const [confirmDismissIdx, setConfirmDismissIdx] = useState<number | null>(null);
@@ -134,15 +137,15 @@ export const HeroModal: React.FC<HeroModalProps> = ({
         style={{
           position: 'relative',
           zIndex: 2,
-          padding: '0 22px',
+          padding: isMobile ? '0 10px' : '0 22px',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? 6 : 12, minWidth: 0 }}>
           {canCycleHeroes && (
             <DelayedTooltip content="Previous Hero (←)">
               <button
                 className="hmm-btn hmm-btn-sm"
-                style={{ padding: '4px 10px', fontSize: 15 }}
+                style={{ padding: isMobile ? '3px 7px' : '4px 10px', fontSize: isMobile ? 13 : 15 }}
                 onClick={() => cycleHero(-1)}
                 aria-label="Previous Hero"
               >
@@ -150,14 +153,24 @@ export const HeroModal: React.FC<HeroModalProps> = ({
               </button>
             </DelayedTooltip>
           )}
-          <h2 className="font-display" style={{ margin: 0, fontSize: 26, color: '#fde047' }}>
+          <h2
+            className="font-display"
+            style={{
+              margin: 0,
+              fontSize: isMobile ? 18 : 26,
+              color: '#fde047',
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+            }}
+          >
             {hero.name}
           </h2>
           {canCycleHeroes && (
             <DelayedTooltip content="Next Hero (→)">
               <button
                 className="hmm-btn hmm-btn-sm"
-                style={{ padding: '4px 10px', fontSize: 15 }}
+                style={{ padding: isMobile ? '3px 7px' : '4px 10px', fontSize: isMobile ? 13 : 15 }}
                 onClick={() => cycleHero(1)}
                 aria-label="Next Hero"
               >
@@ -165,19 +178,30 @@ export const HeroModal: React.FC<HeroModalProps> = ({
               </button>
             </DelayedTooltip>
           )}
-          <span style={{ fontSize: 18, color: '#e5d5b3', marginLeft: 4 }}>
-            Level {hero.level} {hero.title || heroFaction.name}
-          </span>
+          {!isMobile && (
+            <span style={{ fontSize: 18, color: '#e5d5b3', marginLeft: 4 }}>
+              Level {hero.level} {hero.title || heroFaction.name}
+            </span>
+          )}
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 96px)', gap: 7, flexShrink: 0 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? 5 : 7, flexShrink: 0 }}>
           <DelayedTooltip content="Royal Codex & Bestiary (?)">
-            <button className="hmm-btn hmm-btn-sm" style={{ width: '100%' }} onClick={onOpenCodex}>
-              Codex
+            <button
+              className="hmm-btn hmm-btn-sm"
+              aria-label="Royal Codex"
+              style={isMobile ? { padding: '5px 8px' } : { width: 96 }}
+              onClick={onOpenCodex}
+            >
+              {isMobile ? <BookOpen size={15} /> : 'Codex'}
             </button>
           </DelayedTooltip>
           <DelayedTooltip content="Return to map (Esc)">
-            <button className="hmm-btn hmm-btn-gold hmm-btn-sm" style={{ width: '100%' }} onClick={onClose}>
+            <button
+              className="hmm-btn hmm-btn-gold hmm-btn-sm"
+              style={isMobile ? { padding: '5px 10px', fontSize: 13 } : { width: 96 }}
+              onClick={onClose}
+            >
               Exit
             </button>
           </DelayedTooltip>
@@ -191,7 +215,7 @@ export const HeroModal: React.FC<HeroModalProps> = ({
           position: 'relative',
           zIndex: 2,
           overflowY: 'auto',
-          padding: '22px 32px 30px',
+          padding: isMobile ? '12px 12px 24px' : '22px 32px 30px',
         }}
       >
         <div
@@ -200,17 +224,17 @@ export const HeroModal: React.FC<HeroModalProps> = ({
             margin: '0 auto',
             display: 'flex',
             flexDirection: 'column',
-            gap: 24,
+            gap: isMobile ? 16 : 24,
           }}
         >
           {/* Row 1: Portrait, XP/Move/Mana & Primary Stats */}
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: 'auto 280px 1fr',
-              gap: 28,
+              gridTemplateColumns: isMobile ? '1fr' : 'auto 280px 1fr',
+              gap: isMobile ? 14 : 28,
               alignItems: 'center',
-              paddingBottom: 20,
+              paddingBottom: isMobile ? 14 : 20,
               borderBottom: '1px solid rgba(181, 137, 50, 0.45)',
             }}
           >
@@ -218,8 +242,8 @@ export const HeroModal: React.FC<HeroModalProps> = ({
               src={hero.portrait}
               alt={hero.name}
               style={{
-                width: 124,
-                height: 124,
+                width: isMobile ? 84 : 124,
+                height: isMobile ? 84 : 124,
                 borderRadius: 10,
                 border: '3px solid #eab308',
                 objectFit: 'cover',
@@ -294,7 +318,7 @@ export const HeroModal: React.FC<HeroModalProps> = ({
             </div>
 
             {/* 7 Core Hero Stats (including Effective Daily Speed) */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 10 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'repeat(4, 1fr)' : 'repeat(7, 1fr)', gap: isMobile ? 8 : 10 }}>
               {[
                 ['Attack', eff.attack, hero.attack],
                 ['Defense', eff.defense, hero.defense],
@@ -412,7 +436,7 @@ export const HeroModal: React.FC<HeroModalProps> = ({
           </div>
 
           {/* Row 2: Skills & Large Artifacts Grid */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1.55fr)', gap: 32, alignItems: 'start' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'minmax(0, 1fr) minmax(0, 1.55fr)', gap: isMobile ? 18 : 32, alignItems: 'start' }}>
             {/* Secondary Skills */}
             <div style={{ minWidth: 0 }}>
               <div className="font-heading" style={{ fontSize: 21, color: '#fde047', marginBottom: 12 }}>

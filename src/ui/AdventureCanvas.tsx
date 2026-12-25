@@ -2,12 +2,13 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ARTIFACTS } from '../engine/data/artifacts';
 import { FACTIONS } from '../engine/data/factions';
 import { UNITS } from '../engine/data/units';
-import { estimateArmyStrength, formatStackGroupPhrase } from '../engine/helpers';
-import { PathStep } from '../engine/pathfinding';
+import { estimateArmyStrength, formatStackGroupPhrase, getHeroEffectiveStats } from '../engine/helpers';
+import { getDisplayMovement, PathStep } from '../engine/pathfinding';
 import { GameState, Hero, MapObject, TerrainType } from '../engine/types';
 import { getCachedImage, subscribeImageLoads } from './imageCache';
 import { getMapAtlas } from './mapTextures';
 import { DelayedTooltip } from './DelayedTooltip';
+import { useMobileLayout } from './useMobile';
 
 interface AdventureCanvasProps {
   state: GameState;
@@ -16,6 +17,7 @@ interface AdventureCanvasProps {
   onTileClick: (x: number, y: number) => void;
   onTileDoubleClick: (x: number, y: number) => void;
   onCameraChange?: (view: { cx: number; cy: number; tilesW: number; tilesH: number }) => void;
+  onOpenHeroModal?: () => void;
 }
 
 function objectSpritePath(obj: MapObject): string | null {
@@ -62,14 +64,50 @@ export const AdventureCanvas: React.FC<AdventureCanvasProps> = ({
   onTileClick,
   onTileDoubleClick,
   onCameraChange,
+  onOpenHeroModal,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const featherCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [tileSize, setTileSize] = useState(58);
+  const { isMobile } = useMobileLayout();
+  const defaultTileSize = isMobile ? 44 : 58;
+  const [tileSize, setTileSize] = useState(() =>
+    typeof window !== 'undefined' && (window.innerWidth <= 900 || window.innerHeight <= 540) ? 44 : 58
+  );
   const [hoverInfo, setHoverInfo] = useState<string>('');
   const [renderTick, setRenderTick] = useState(0);
   const [animPhase, setAnimPhase] = useState(0);
+  const infoClearTimerRef = useRef<number | null>(null);
+  const lastTouchEndRef = useRef<number>(0);
+  const touchRef = useRef<{
+    active: boolean;
+    moved: boolean;
+    pinching: boolean;
+    longPressed: boolean;
+    startX: number;
+    startY: number;
+    camStartX: number;
+    camStartY: number;
+    pinchStartDist: number;
+    pinchStartTileSize: number;
+    pinchMidX: number;
+    pinchMidY: number;
+    longPressTimer: number | null;
+  }>({
+    active: false,
+    moved: false,
+    pinching: false,
+    longPressed: false,
+    startX: 0,
+    startY: 0,
+    camStartX: 0,
+    camStartY: 0,
+    pinchStartDist: 0,
+    pinchStartTileSize: 44,
+    pinchMidX: 0,
+    pinchMidY: 0,
+    longPressTimer: null,
+  });
 
   const camRef = useRef({ x: 8, y: state.height - 8 });
   const lastCamReportedRef = useRef({ cx: -1, cy: -1, tilesW: -1, tilesH: -1 });
@@ -193,6 +231,12 @@ export const AdventureCanvas: React.FC<AdventureCanvasProps> = ({
     el.addEventListener('gesturechange', blockGesture, { passive: false });
 
     return () => {
+      if (touchRef.current.longPressTimer !== null) {
+        window.clearTimeout(touchRef.current.longPressTimer);
+      }
+      if (infoClearTimerRef.current !== null) {
+        window.clearTimeout(infoClearTimerRef.current);
+      }
       ro.disconnect();
       el.removeEventListener('wheel', blockPinchWheel);
       el.removeEventListener('gesturestart', blockGesture);
@@ -1227,25 +1271,142 @@ export const AdventureCanvas: React.FC<AdventureCanvasProps> = ({
         const color = step.dayIndex === 0 ? '#4ade80' : step.dayIndex === 1 ? '#facc15' : '#f87171';
 
         if (isLast) {
-          // Glowing destination reticle
-          ctx.strokeStyle = '#140c06';
-          ctx.lineWidth = 5;
-          ctx.beginPath();
-          ctx.arc(px, py, tileSize * 0.3, 0, Math.PI * 2);
-          ctx.stroke();
+          const destTile = state.tiles[step.y * state.width + step.x];
+          const destObj = destTile?.objectId
+            ? state.objects.find((o) => o.id === destTile.objectId && !o.consumed)
+            : null;
+          const isCombatDest = Boolean(
+            state.heroes.some((h) => h.x === step.x && h.y === step.y && h.ownerId !== human.id) ||
+              state.towns.some((t) => t.x === step.x && t.y === step.y && t.ownerId !== human.id) ||
+              (destObj &&
+                (destObj.type === 'monster' ||
+                  destObj.type === 'vault' ||
+                  (destObj.type === 'external_dwelling' &&
+                    destObj.ownerId !== human.id &&
+                    Boolean(destObj.monsterStack))))
+          );
 
-          ctx.strokeStyle = color;
-          ctx.lineWidth = 2.8;
-          ctx.beginPath();
-          ctx.arc(px, py, tileSize * 0.3, 0, Math.PI * 2);
-          ctx.stroke();
+          if (isCombatDest) {
+            // Classic HOMM Crossed Swords combat destination emblem!
+            const r = tileSize * 0.34;
+            ctx.save();
+            ctx.translate(px, py);
 
-          ctx.beginPath();
-          ctx.moveTo(px - 7, py - 7);
-          ctx.lineTo(px + 7, py + 7);
-          ctx.moveTo(px + 7, py - 7);
-          ctx.lineTo(px - 7, py + 7);
-          ctx.stroke();
+            // Subtle dark crimson backing disc + day-tier outer ring
+            ctx.fillStyle = 'rgba(26, 8, 6, 0.78)';
+            ctx.beginPath();
+            ctx.arc(0, 0, r * 1.05, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.strokeStyle = '#140c06';
+            ctx.lineWidth = 4.5;
+            ctx.beginPath();
+            ctx.arc(0, 0, r * 1.05, 0, Math.PI * 2);
+            ctx.stroke();
+
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 2.4;
+            ctx.beginPath();
+            ctx.arc(0, 0, r * 1.05, 0, Math.PI * 2);
+            ctx.stroke();
+
+            // Draw two gleaming crossed steel blades with golden crossguards & pommels
+            const drawSword = (rot: number) => {
+              ctx.save();
+              ctx.rotate(rot);
+              const bladeTop = -r * 0.88;
+              const guardY = r * 0.34;
+              const pommelY = r * 0.78;
+              const bw = Math.max(2.1, r * 0.14);
+
+              // Blade outline + bright steel fill
+              ctx.beginPath();
+              ctx.moveTo(0, bladeTop);
+              ctx.lineTo(bw, bladeTop + r * 0.24);
+              ctx.lineTo(bw * 0.85, guardY);
+              ctx.lineTo(-bw * 0.85, guardY);
+              ctx.lineTo(-bw, bladeTop + r * 0.24);
+              ctx.closePath();
+              ctx.fillStyle = '#f1f5f9';
+              ctx.strokeStyle = '#0f0906';
+              ctx.lineWidth = 2.2;
+              ctx.lineJoin = 'round';
+              ctx.stroke();
+              ctx.fill();
+
+              // Center blade highlight spine
+              ctx.strokeStyle = '#94a3b8';
+              ctx.lineWidth = 0.9;
+              ctx.beginPath();
+              ctx.moveTo(0, bladeTop + r * 0.2);
+              ctx.lineTo(0, guardY - 1);
+              ctx.stroke();
+
+              // Leather grip
+              ctx.strokeStyle = '#0f0906';
+              ctx.lineWidth = bw * 2.1;
+              ctx.beginPath();
+              ctx.moveTo(0, guardY);
+              ctx.lineTo(0, pommelY);
+              ctx.stroke();
+              ctx.strokeStyle = '#92400e';
+              ctx.lineWidth = bw * 1.1;
+              ctx.beginPath();
+              ctx.moveTo(0, guardY);
+              ctx.lineTo(0, pommelY);
+              ctx.stroke();
+
+              // Golden crossguard
+              const gw = r * 0.38;
+              ctx.strokeStyle = '#0f0906';
+              ctx.lineWidth = Math.max(3.6, r * 0.22);
+              ctx.lineCap = 'round';
+              ctx.beginPath();
+              ctx.moveTo(-gw, guardY);
+              ctx.lineTo(gw, guardY);
+              ctx.stroke();
+              ctx.strokeStyle = '#facc15';
+              ctx.lineWidth = Math.max(2.1, r * 0.13);
+              ctx.beginPath();
+              ctx.moveTo(-gw, guardY);
+              ctx.lineTo(gw, guardY);
+              ctx.stroke();
+
+              // Golden pommel
+              ctx.fillStyle = '#facc15';
+              ctx.strokeStyle = '#0f0906';
+              ctx.lineWidth = 1.4;
+              ctx.beginPath();
+              ctx.arc(0, pommelY, Math.max(2, r * 0.13), 0, Math.PI * 2);
+              ctx.fill();
+              ctx.stroke();
+              ctx.restore();
+            };
+
+            drawSword(-Math.PI / 4);
+            drawSword(Math.PI / 4);
+            ctx.restore();
+          } else {
+            // Glowing destination reticle for standard movement
+            ctx.strokeStyle = '#140c06';
+            ctx.lineWidth = 5;
+            ctx.beginPath();
+            ctx.arc(px, py, tileSize * 0.3, 0, Math.PI * 2);
+            ctx.stroke();
+
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 2.8;
+            ctx.beginPath();
+            ctx.arc(px, py, tileSize * 0.3, 0, Math.PI * 2);
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.moveTo(px - 7, py - 7);
+            ctx.lineTo(px + 7, py + 7);
+            ctx.moveTo(px + 7, py - 7);
+            ctx.lineTo(px - 7, py + 7);
+            ctx.stroke();
+          }
 
           // Multi-day journey badge whenever destination cannot be reached today
           if (step.dayIndex >= 1) {
@@ -1462,7 +1623,23 @@ export const AdventureCanvas: React.FC<AdventureCanvasProps> = ({
     return `${tile.terrain[0].toUpperCase() + tile.terrain.slice(1)} (${tx}, ${ty})`;
   };
 
+  const showTimedInfo = (text: string) => {
+    setHoverInfo(text);
+    if (infoClearTimerRef.current !== null) window.clearTimeout(infoClearTimerRef.current);
+    if (text) {
+      infoClearTimerRef.current = window.setTimeout(() => setHoverInfo(''), 4200);
+    }
+  };
+
+  const clearLongPress = () => {
+    if (touchRef.current.longPressTimer !== null) {
+      window.clearTimeout(touchRef.current.longPressTimer);
+      touchRef.current.longPressTimer = null;
+    }
+  };
+
   const handleMouseDown = (e: React.MouseEvent) => {
+    if (Date.now() - lastTouchEndRef.current < 500) return;
     dragRef.current = {
       dragging: true,
       moved: false,
@@ -1474,6 +1651,7 @@ export const AdventureCanvas: React.FC<AdventureCanvasProps> = ({
   };
 
   const handleMouseMove = (e: React.MouseEvent) => {
+    if (Date.now() - lastTouchEndRef.current < 500) return;
     if (dragRef.current.dragging) {
       const dx = e.clientX - dragRef.current.startX;
       const dy = e.clientY - dragRef.current.startY;
@@ -1490,6 +1668,7 @@ export const AdventureCanvas: React.FC<AdventureCanvasProps> = ({
   };
 
   const handleMouseUp = (e: React.MouseEvent) => {
+    if (Date.now() - lastTouchEndRef.current < 500) return;
     const wasMoved = dragRef.current.moved;
     dragRef.current.dragging = false;
     if (!wasMoved) {
@@ -1499,11 +1678,132 @@ export const AdventureCanvas: React.FC<AdventureCanvasProps> = ({
   };
 
   const handleDoubleClick = (e: React.MouseEvent) => {
+    if (Date.now() - lastTouchEndRef.current < 500) return;
     const pos = screenToTile(e.clientX, e.clientY);
     if (pos) onTileDoubleClick(pos.x, pos.y);
   };
 
-  const zoomPct = Math.round((tileSize / 58) * 100);
+  const handleTouchStart = (e: React.TouchEvent) => {
+    clearLongPress();
+    if (e.touches.length === 2) {
+      const t0 = e.touches[0];
+      const t1 = e.touches[1];
+      const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+      touchRef.current = {
+        ...touchRef.current,
+        active: true,
+        moved: true,
+        pinching: true,
+        longPressed: false,
+        pinchStartDist: Math.max(10, dist),
+        pinchStartTileSize: tileSize,
+        pinchMidX: (t0.clientX + t1.clientX) / 2,
+        pinchMidY: (t0.clientY + t1.clientY) / 2,
+        camStartX: camRef.current.x,
+        camStartY: camRef.current.y,
+        longPressTimer: null,
+      };
+      return;
+    }
+    if (e.touches.length === 1) {
+      const t = e.touches[0];
+      const startX = t.clientX;
+      const startY = t.clientY;
+      touchRef.current = {
+        ...touchRef.current,
+        active: true,
+        moved: false,
+        pinching: false,
+        longPressed: false,
+        startX,
+        startY,
+        camStartX: camRef.current.x,
+        camStartY: camRef.current.y,
+        longPressTimer: window.setTimeout(() => {
+          const pos = screenToTile(startX, startY);
+          if (pos) {
+            touchRef.current.longPressed = true;
+            showTimedInfo(describeTile(pos.x, pos.y));
+          }
+        }, 420),
+      };
+    }
+  };
+
+  const handleTouchMove = (e: React.TouchEvent) => {
+    if (!touchRef.current.active) return;
+    if (e.touches.length === 2) {
+      clearLongPress();
+      const t0 = e.touches[0];
+      const t1 = e.touches[1];
+      const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+      const midX = (t0.clientX + t1.clientX) / 2;
+      const midY = (t0.clientY + t1.clientY) / 2;
+      if (!touchRef.current.pinching) {
+        touchRef.current.pinching = true;
+        touchRef.current.moved = true;
+        touchRef.current.pinchStartDist = Math.max(10, dist);
+        touchRef.current.pinchStartTileSize = tileSize;
+        touchRef.current.pinchMidX = midX;
+        touchRef.current.pinchMidY = midY;
+        touchRef.current.camStartX = camRef.current.x;
+        touchRef.current.camStartY = camRef.current.y;
+        return;
+      }
+      const scale = dist / touchRef.current.pinchStartDist;
+      const nextTile = Math.round(
+        Math.max(28, Math.min(84, touchRef.current.pinchStartTileSize * scale))
+      );
+      if (nextTile !== tileSize) setTileSize(nextTile);
+      const dx = midX - touchRef.current.pinchMidX;
+      const dy = midY - touchRef.current.pinchMidY;
+      camRef.current.x = touchRef.current.camStartX - dx / nextTile;
+      camRef.current.y = touchRef.current.camStartY - dy / nextTile;
+      setRenderTick((t) => t + 1);
+      return;
+    }
+    if (e.touches.length === 1 && !touchRef.current.pinching) {
+      const t = e.touches[0];
+      const dx = t.clientX - touchRef.current.startX;
+      const dy = t.clientY - touchRef.current.startY;
+      if (Math.abs(dx) > 8 || Math.abs(dy) > 8) {
+        clearLongPress();
+        touchRef.current.moved = true;
+        camRef.current.x = touchRef.current.camStartX - dx / tileSize;
+        camRef.current.y = touchRef.current.camStartY - dy / tileSize;
+        setRenderTick((t) => t + 1);
+      }
+    }
+  };
+
+  const handleTouchEnd = (e: React.TouchEvent) => {
+    clearLongPress();
+    lastTouchEndRef.current = Date.now();
+    if (e.touches.length === 0) {
+      const { moved, pinching, longPressed, startX, startY } = touchRef.current;
+      touchRef.current.active = false;
+      touchRef.current.pinching = false;
+      if (!moved && !pinching && !longPressed) {
+        const changed = e.changedTouches[0];
+        const cx = changed ? changed.clientX : startX;
+        const cy = changed ? changed.clientY : startY;
+        const pos = screenToTile(cx, cy);
+        if (pos) {
+          showTimedInfo(describeTile(pos.x, pos.y));
+          onTileClick(pos.x, pos.y);
+        }
+      }
+    }
+  };
+
+  const zoomPct = Math.round((tileSize / defaultTileSize) * 100);
+  const humanPlayer = state.players.find((p) => !p.isAI) ?? state.players[0];
+  const mobileSelectedHero = isMobile
+    ? state.heroes.find((h) => h.id === state.selectedHeroId && h.ownerId === humanPlayer.id) ??
+      state.heroes.find((h) => h.ownerId === humanPlayer.id) ??
+      null
+    : null;
+  const mobileHeroEff = mobileSelectedHero ? getHeroEffectiveStats(mobileSelectedHero) : null;
 
   return (
     <div ref={containerRef} className="map-viewport">
@@ -1513,6 +1813,7 @@ export const AdventureCanvas: React.FC<AdventureCanvasProps> = ({
           width: '100%',
           height: '100%',
           display: 'block',
+          touchAction: 'none',
           cursor: dragRef.current.dragging ? 'grabbing' : 'pointer',
         }}
         onMouseDown={handleMouseDown}
@@ -1523,17 +1824,153 @@ export const AdventureCanvas: React.FC<AdventureCanvasProps> = ({
           setHoverInfo('');
         }}
         onDoubleClick={handleDoubleClick}
+        onTouchStart={handleTouchStart}
+        onTouchMove={handleTouchMove}
+        onTouchEnd={handleTouchEnd}
+        onTouchCancel={handleTouchEnd}
       />
+
+      {/* Mobile Selected Hero Pill — upper-left of map (opposite Zoom controls), full name + mini army preview */}
+      {isMobile && mobileSelectedHero && mobileHeroEff && onOpenHeroModal && (
+        <div
+          className="hmm-panel"
+          onClick={(e) => {
+            e.stopPropagation();
+            onOpenHeroModal();
+          }}
+          onMouseDown={(e) => e.stopPropagation()}
+          onTouchStart={(e) => e.stopPropagation()}
+          role="button"
+          aria-label={`Open ${mobileSelectedHero.name}`}
+          style={{
+            position: 'absolute',
+            top: 8,
+            left: 8,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 4,
+            padding: '5px 8px 5px 5px',
+            maxWidth: 'calc(100vw - 148px)',
+            zIndex: 12,
+            cursor: 'pointer',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 7, minWidth: 0 }}>
+            <img
+              src={mobileSelectedHero.portrait}
+              alt={mobileSelectedHero.name}
+              style={{
+                width: 34,
+                height: 34,
+                borderRadius: 4,
+                border: '1.5px solid #eab308',
+                objectFit: 'cover',
+                flexShrink: 0,
+                display: 'block',
+              }}
+            />
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0, flex: '1 1 auto' }}>
+              <div
+                className="font-heading"
+                style={{
+                  fontSize: 12,
+                  color: '#fde047',
+                  fontWeight: 700,
+                  lineHeight: 1.1,
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                }}
+              >
+                {mobileSelectedHero.name}
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 4, minWidth: 88 }}>
+                <div style={{ height: 5, background: '#111', borderRadius: 3, overflow: 'hidden' }}>
+                  <div
+                    style={{
+                      width: `${
+                        getDisplayMovement(mobileSelectedHero.movement) === 0
+                          ? 0
+                          : Math.min(100, (mobileSelectedHero.movement / mobileHeroEff.maxMovement) * 100)
+                      }%`,
+                      height: '100%',
+                      background: '#4ade80',
+                    }}
+                  />
+                </div>
+                <div style={{ height: 5, background: '#111', borderRadius: 3, overflow: 'hidden' }}>
+                  <div
+                    style={{
+                      width: `${Math.min(100, (mobileSelectedHero.mana / mobileHeroEff.maxMana) * 100)}%`,
+                      height: '100%',
+                      background: '#38bdf8',
+                    }}
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Compact read-only mini unit strip to identify heroes at a glance */}
+          {mobileSelectedHero.army.some((s) => s && s.count > 0) && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 3, flexWrap: 'nowrap', overflow: 'hidden' }}>
+              {mobileSelectedHero.army.map((s, idx) =>
+                s && s.count > 0 ? (
+                  <div
+                    key={idx}
+                    style={{
+                      position: 'relative',
+                      width: 24,
+                      height: 24,
+                      borderRadius: 4,
+                      background: 'radial-gradient(circle, #2b1f15 0%, #140d09 100%)',
+                      border: '1px solid rgba(181, 137, 50, 0.7)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      flexShrink: 0,
+                    }}
+                  >
+                    <img
+                      src={UNITS[s.unitId].sprite}
+                      alt={UNITS[s.unitId].name}
+                      style={{ width: 20, height: 20, objectFit: 'contain', display: 'block' }}
+                    />
+                    <span
+                      style={{
+                        position: 'absolute',
+                        right: -1,
+                        bottom: -1,
+                        background: 'rgba(13, 8, 4, 0.94)',
+                        border: '1px solid #b58932',
+                        borderRadius: 2,
+                        color: '#fef3c7',
+                        fontSize: 8.5,
+                        fontWeight: 700,
+                        lineHeight: 1.1,
+                        padding: '0 2px',
+                      }}
+                    >
+                      {s.count}
+                    </span>
+                  </div>
+                ) : null
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Map Zoom Controls */}
       <div
-        className="hmm-panel"
+        className="hmm-panel map-zoom-controls"
         onClick={(e) => e.stopPropagation()}
         onMouseDown={(e) => e.stopPropagation()}
+        onTouchStart={(e) => e.stopPropagation()}
         style={{
           position: 'absolute',
-          top: 10,
-          right: 10,
+          top: isMobile ? 8 : 10,
+          right: isMobile ? 8 : 10,
           display: 'flex',
           alignItems: 'center',
           gap: 4,
@@ -1544,9 +1981,9 @@ export const AdventureCanvas: React.FC<AdventureCanvasProps> = ({
         <DelayedTooltip content="Zoom Out (-)">
           <button
             className="hmm-btn hmm-btn-sm"
-            style={{ padding: '2px 9px', fontSize: 15, lineHeight: 1.1 }}
-            disabled={tileSize <= 32}
-            onClick={() => setTileSize((prev) => Math.max(32, prev - 6))}
+            style={{ padding: isMobile ? '4px 10px' : '2px 9px', fontSize: 15, lineHeight: 1.1 }}
+            disabled={tileSize <= 28}
+            onClick={() => setTileSize((prev) => Math.max(28, prev - 6))}
           >
             −
           </button>
@@ -1555,13 +1992,13 @@ export const AdventureCanvas: React.FC<AdventureCanvasProps> = ({
           <button
             className="hmm-btn hmm-btn-sm"
             style={{
-              padding: '3px 7px',
+              padding: isMobile ? '5px 7px' : '3px 7px',
               fontSize: 12,
-              minWidth: 46,
+              minWidth: 44,
               fontFamily: 'Crimson Pro, Georgia, serif',
               fontWeight: 700,
             }}
-            onClick={() => setTileSize(58)}
+            onClick={() => setTileSize(defaultTileSize)}
           >
             {zoomPct}%
           </button>
@@ -1569,7 +2006,7 @@ export const AdventureCanvas: React.FC<AdventureCanvasProps> = ({
         <DelayedTooltip content="Zoom In (+)">
           <button
             className="hmm-btn hmm-btn-sm"
-            style={{ padding: '2px 9px', fontSize: 15, lineHeight: 1.1 }}
+            style={{ padding: isMobile ? '4px 10px' : '2px 9px', fontSize: 15, lineHeight: 1.1 }}
             disabled={tileSize >= 84}
             onClick={() => setTileSize((prev) => Math.min(84, prev + 6))}
           >

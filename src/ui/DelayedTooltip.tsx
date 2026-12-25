@@ -11,10 +11,11 @@ interface DelayedTooltipProps {
 }
 
 /**
- * Clean delayed hover tooltip (default 1400ms / 1.4s) so screens stay uncluttered
- * while rich details appear smoothly only when the player pauses over an element.
+ * Clean delayed hover tooltip (default 1400ms / 1.4s) on desktop,
+ * plus 450ms long-press popover on touch screens so stats/descriptions stay accessible on mobile.
  */
 export const DEFAULT_TOOLTIP_DELAY_MS = 1400;
+const TOUCH_LONG_PRESS_MS = 450;
 
 export const DelayedTooltip: React.FC<DelayedTooltipProps> = ({
   content,
@@ -22,20 +23,46 @@ export const DelayedTooltip: React.FC<DelayedTooltipProps> = ({
   children,
 }) => {
   const [visible, setVisible] = useState(false);
+  const [touchPinned, setTouchPinned] = useState(false);
   const [pos, setPos] = useState({ x: 0, y: 0 });
   const timerRef = useRef<number | null>(null);
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+  const openedByLongPressRef = useRef(false);
+
+  const clearTimer = () => {
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+  };
 
   useEffect(() => {
-    return () => {
-      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
-    };
+    return () => clearTimer();
   }, []);
+
+  // When pinned open via long-press on touch, any subsequent tap anywhere dismisses it
+  useEffect(() => {
+    if (!touchPinned) return;
+    const dismiss = () => {
+      setVisible(false);
+      setTouchPinned(false);
+    };
+    const id = window.setTimeout(() => {
+      window.addEventListener('touchstart', dismiss, { passive: true });
+      window.addEventListener('mousedown', dismiss);
+    }, 60);
+    return () => {
+      window.clearTimeout(id);
+      window.removeEventListener('touchstart', dismiss);
+      window.removeEventListener('mousedown', dismiss);
+    };
+  }, [touchPinned]);
 
   if (!content) return children;
 
   const handleEnter = (e: React.MouseEvent) => {
     setPos({ x: e.clientX, y: e.clientY });
-    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    clearTimer();
     timerRef.current = window.setTimeout(() => setVisible(true), delayMs);
   };
 
@@ -44,16 +71,58 @@ export const DelayedTooltip: React.FC<DelayedTooltipProps> = ({
   };
 
   const handleLeave = () => {
-    if (timerRef.current !== null) {
-      window.clearTimeout(timerRef.current);
-      timerRef.current = null;
-    }
-    setVisible(false);
+    clearTimer();
+    if (!touchPinned) setVisible(false);
   };
 
-  // Keep tooltip safely inside viewport
-  const left = Math.min(window.innerWidth - 320, Math.max(12, pos.x + 16));
-  const top = pos.y > window.innerHeight - 160 ? Math.max(12, pos.y - 120) : pos.y + 18;
+  const handleTouchStart = (e: React.TouchEvent) => {
+    if (e.touches.length !== 1) {
+      clearTimer();
+      touchStartRef.current = null;
+      return;
+    }
+    const t = e.touches[0];
+    touchStartRef.current = { x: t.clientX, y: t.clientY };
+    openedByLongPressRef.current = false;
+    clearTimer();
+    timerRef.current = window.setTimeout(() => {
+      setPos({ x: t.clientX, y: t.clientY });
+      setVisible(true);
+      setTouchPinned(true);
+      openedByLongPressRef.current = true;
+    }, TOUCH_LONG_PRESS_MS);
+  };
+
+  const handleTouchMove = (e: React.TouchEvent) => {
+    if (!touchStartRef.current || e.touches.length !== 1) {
+      clearTimer();
+      return;
+    }
+    const t = e.touches[0];
+    if (Math.hypot(t.clientX - touchStartRef.current.x, t.clientY - touchStartRef.current.y) > 10) {
+      clearTimer();
+      touchStartRef.current = null;
+    }
+  };
+
+  const handleTouchEnd = (e: React.TouchEvent) => {
+    clearTimer();
+    touchStartRef.current = null;
+    if (openedByLongPressRef.current) {
+      // Prevent the synthetic click after a long-press from triggering the underlying button
+      e.preventDefault();
+      openedByLongPressRef.current = false;
+    }
+  };
+
+  const vw = typeof window !== 'undefined' ? window.innerWidth : 1024;
+  const vh = typeof window !== 'undefined' ? window.innerHeight : 768;
+  const maxW = Math.min(330, vw - 24);
+  const left = Math.min(Math.max(12, vw - maxW - 12), Math.max(12, touchPinned ? pos.x - maxW / 2 : pos.x + 16));
+  const top =
+    pos.y > vh - 170
+      ? Math.max(12, pos.y - (touchPinned ? 148 : 120))
+      : Math.min(vh - 96, pos.y + (touchPinned ? 24 : 18));
 
   return (
     <span
@@ -63,6 +132,10 @@ export const DelayedTooltip: React.FC<DelayedTooltipProps> = ({
       onMouseLeave={handleLeave}
       onMouseDown={handleLeave}
       onDragStart={handleLeave}
+      onTouchStart={handleTouchStart}
+      onTouchMove={handleTouchMove}
+      onTouchEnd={handleTouchEnd}
+      onTouchCancel={handleTouchEnd}
     >
       {children}
       {visible &&
@@ -73,7 +146,7 @@ export const DelayedTooltip: React.FC<DelayedTooltipProps> = ({
               position: 'fixed',
               left,
               top,
-              maxWidth: 330,
+              maxWidth: maxW,
               padding: '10px 14px',
               zIndex: 9999,
               pointerEvents: 'none',

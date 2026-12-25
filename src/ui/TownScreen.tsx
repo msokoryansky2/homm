@@ -1,4 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { BookOpen, Maximize2, Minimize2 } from 'lucide-react';
 import { FACTIONS, getTownBuildings } from '../engine/data/factions';
 import { SPELLS } from '../engine/data/spells';
 import {
@@ -23,8 +24,10 @@ import {
 import { BuildingId, GameState, ResourceType, Town } from '../engine/types';
 import { DelayedTooltip, UnitTooltipContent } from './DelayedTooltip';
 import { getCachedImage } from './imageCache';
+import { useMobileLayout } from './useMobile';
 import {
   getFactionBuildingSprites,
+  getTownBuildingSprite,
   getVisibleTownBuildings,
   TOWN_EMPTY_BACKDROPS,
 } from './townLayouts';
@@ -54,7 +57,7 @@ interface TownScreenProps {
   onSplitStack: (kind: 'garrison' | 'visiting', idx: number, mode?: 'half' | 'one') => void;
 }
 
-type TownTab = 'recruit' | 'build' | 'tavern' | 'market' | 'mage';
+type TownTab = 'recruit' | 'build' | 'army' | 'tavern' | 'market' | 'mage';
 
 export const TownScreen: React.FC<TownScreenProps> = ({
   state,
@@ -80,7 +83,9 @@ export const TownScreen: React.FC<TownScreenProps> = ({
   const townIdx = town ? myTowns.findIndex((t) => t.id === town.id) : -1;
   const canCycleTowns = myTowns.length > 1 && Boolean(onSelectTown);
 
+  const { isMobile } = useMobileLayout();
   const [tab, setTab] = useState<TownTab>('recruit');
+  const [panoramaExpanded, setPanoramaExpanded] = useState(false);
   const [selectedSlot, setSelectedSlot] = useState<{ kind: 'garrison' | 'visiting'; idx: number } | null>(null);
   const [dragOverSlot, setDragOverSlot] = useState<{ kind: 'garrison' | 'visiting'; idx: number } | null>(null);
   const dragSourceRef = useRef<{ kind: 'garrison' | 'visiting'; idx: number } | null>(null);
@@ -102,10 +107,11 @@ export const TownScreen: React.FC<TownScreenProps> = ({
   // If switching to a town that lacks the currently open building tab, fall back to Recruit
   useEffect(() => {
     if (!town) return;
-    if (tab === 'tavern' && !town.buildings.includes('tavern')) setTab('recruit');
+    if (!isMobile && tab === 'army') setTab('recruit');
+    else if (tab === 'tavern' && !town.buildings.includes('tavern')) setTab('recruit');
     else if (tab === 'market' && !town.buildings.includes('marketplace')) setTab('recruit');
     else if (tab === 'mage' && !town.buildings.some((b) => b.startsWith('mage_guild_'))) setTab('recruit');
-  }, [townId, town, tab]);
+  }, [townId, town, tab, isMobile]);
 
   const cycleTown = (delta: number) => {
     if (!canCycleTowns || !onSelectTown || townIdx < 0) return;
@@ -137,13 +143,17 @@ export const TownScreen: React.FC<TownScreenProps> = ({
     const updateScale = () => {
       const w = el.clientWidth || 1280;
       const h = el.clientHeight || 520;
-      setStageScale(Math.max(w / 1280, h / 720));
+      if (isMobile && panoramaExpanded) {
+        setStageScale(Math.min(w / 1280, h / 720));
+      } else {
+        setStageScale(Math.max(w / 1280, h / 720));
+      }
     };
     updateScale();
     const ro = new ResizeObserver(updateScale);
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [isMobile, panoramaExpanded]);
 
   const handleConstruct = (bid: BuildingId) => {
     onBuild(townId, bid);
@@ -281,15 +291,15 @@ export const TownScreen: React.FC<TownScreenProps> = ({
         : 0;
 
   return (
-    <div className="town-overlay">
+    <div className={`town-overlay ${isMobile && panoramaExpanded ? 'town-mobile-expanded' : ''}`}>
       {/* Top Bar */}
-      <div className="resource-topbar">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+      <div className="resource-topbar town-topbar">
+        <div className="town-topbar-title">
           {canCycleTowns && (
             <DelayedTooltip content="Previous Town (←)">
               <button
                 className="hmm-btn hmm-btn-sm"
-                style={{ padding: '4px 10px', fontSize: 15 }}
+                style={{ padding: isMobile ? '3px 7px' : '4px 10px', fontSize: isMobile ? 13 : 15, flexShrink: 0 }}
                 onClick={() => cycleTown(-1)}
                 aria-label="Previous Town"
               >
@@ -297,14 +307,22 @@ export const TownScreen: React.FC<TownScreenProps> = ({
               </button>
             </DelayedTooltip>
           )}
-          <span className="font-display" style={{ fontSize: 20, color: '#fde047', whiteSpace: 'nowrap' }}>
+          <span
+            className="font-display"
+            style={{
+              fontSize: isMobile ? 16 : 20,
+              color: '#fde047',
+              whiteSpace: 'nowrap',
+              flexShrink: 0,
+            }}
+          >
             {town.name}
           </span>
           {canCycleTowns && (
             <DelayedTooltip content="Next Town (→)">
               <button
                 className="hmm-btn hmm-btn-sm"
-                style={{ padding: '4px 10px', fontSize: 15 }}
+                style={{ padding: isMobile ? '3px 7px' : '4px 10px', fontSize: isMobile ? 13 : 15, flexShrink: 0 }}
                 onClick={() => cycleTown(1)}
                 aria-label="Next Town"
               >
@@ -312,42 +330,52 @@ export const TownScreen: React.FC<TownScreenProps> = ({
               </button>
             </DelayedTooltip>
           )}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginLeft: 4 }}>
-            {RESOURCE_TYPES.map((rt) => (
-              <DelayedTooltip key={rt} content={`${RESOURCE_META[rt].label}: ${player.resources[rt].toLocaleString()}`}>
-                <div className="resource-pill">
-                  <img
-                    src={RESOURCE_META[rt].sprite}
-                    alt={RESOURCE_META[rt].label}
-                    style={{ width: 22, height: 22, objectFit: 'contain', flexShrink: 0 }}
-                  />
-                  <span>{player.resources[rt].toLocaleString()}</span>
-                </div>
-              </DelayedTooltip>
-            ))}
-          </div>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 96px)', gap: 7, flexShrink: 0 }}>
+        <div className="topbar-resources town-topbar-resources">
+          {RESOURCE_TYPES.map((rt) => (
+            <DelayedTooltip key={rt} content={`${RESOURCE_META[rt].label}: ${player.resources[rt].toLocaleString()}`}>
+              <div className="resource-pill">
+                <img
+                  src={RESOURCE_META[rt].sprite}
+                  alt={RESOURCE_META[rt].label}
+                  className="resource-pill-icon"
+                />
+                <span>{player.resources[rt].toLocaleString()}</span>
+              </div>
+            </DelayedTooltip>
+          ))}
+        </div>
+
+        <div className="town-topbar-actions">
           <DelayedTooltip content="Royal Codex & Bestiary (?)">
-            <button className="hmm-btn hmm-btn-sm" style={{ width: '100%' }} onClick={onOpenCodex}>
-              Codex
+            <button
+              className="hmm-btn hmm-btn-sm"
+              aria-label="Royal Codex"
+              style={isMobile ? { padding: '4px 8px' } : { width: 96 }}
+              onClick={onOpenCodex}
+            >
+              {isMobile ? <BookOpen size={15} /> : 'Codex'}
             </button>
           </DelayedTooltip>
           <DelayedTooltip content="Return to map (Esc)">
-            <button className="hmm-btn hmm-btn-gold hmm-btn-sm" style={{ width: '100%' }} onClick={onClose}>
+            <button
+              className="hmm-btn hmm-btn-gold hmm-btn-sm"
+              style={isMobile ? { padding: '4px 10px', fontSize: 13 } : { width: 96 }}
+              onClick={onClose}
+            >
               Exit
             </button>
           </DelayedTooltip>
         </div>
       </div>
 
-      {/* Center Dynamic Growing Town Panorama — empty landscape + ONLY constructed Nano Banana buildings! */}
+      {/* Center Dynamic Growing Town Panorama — empty landscape + ONLY constructed buildings! */}
       <div className="town-panorama" ref={panoramaRef}>
         <div
           className="town-scene-stage"
           style={{
-            transform: `translate(-50%, -53%) scale(${stageScale})`,
+            transform: `translate(-50%, ${isMobile && panoramaExpanded ? '-50%' : '-53%'}) scale(${stageScale})`,
           }}
         >
           <img className="backdrop" src={emptyBackdrop} alt={town.name} draggable={false} decoding="sync" />
@@ -396,6 +424,7 @@ export const TownScreen: React.FC<TownScreenProps> = ({
                     }
                   }}
                   onClick={() => {
+                    if (isMobile && panoramaExpanded) setPanoramaExpanded(false);
                     if (b.dwellingTier) setTab('recruit');
                     else if (b.id === 'tavern') setTab('tavern');
                     else if (b.id === 'marketplace') setTab('market');
@@ -440,23 +469,28 @@ export const TownScreen: React.FC<TownScreenProps> = ({
           }}
         />
 
-        {/* Floating Tab Switcher at Bottom of Panorama — uniform width tabs! */}
-        <div
-          style={{
-            position: 'absolute',
-            bottom: 10,
-            left: '50%',
-            transform: 'translateX(-50%)',
-            display: 'grid',
-            gridTemplateColumns: 'repeat(5, 130px)',
-            gap: 8,
-            padding: '6px 10px',
-            borderRadius: 8,
-            background: 'rgba(20, 13, 8, 0.88)',
-            border: '1.5px solid #a1792c',
-            zIndex: 820,
-          }}
-        >
+        {/* Mobile Expand / Collapse Town Panorama Toggle */}
+        {isMobile && (
+          <button
+            className="hmm-btn hmm-btn-sm"
+            onClick={() => setPanoramaExpanded((v) => !v)}
+            style={{
+              position: 'absolute',
+              top: 8,
+              right: 8,
+              zIndex: 830,
+              padding: '4px 9px',
+              fontSize: 12,
+              gap: 5,
+            }}
+          >
+            {panoramaExpanded ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+            <span>{panoramaExpanded ? 'Manage' : 'View Town'}</span>
+          </button>
+        )}
+
+        {/* Floating Tab Switcher at Bottom of Panorama */}
+        <div className="town-tab-bar">
           {(() => {
             const townMaxed = isTownMaxedOut(town);
             const hasTavern = town.buildings.includes('tavern');
@@ -470,6 +504,7 @@ export const TownScreen: React.FC<TownScreenProps> = ({
                 disabled: false,
                 tip: null,
               },
+              ...(isMobile ? [{ id: 'army' as TownTab, label: 'Army', disabled: false, tip: null }] : []),
               {
                 id: 'tavern',
                 label: 'Tavern',
@@ -484,7 +519,7 @@ export const TownScreen: React.FC<TownScreenProps> = ({
               },
               {
                 id: 'mage',
-                label: 'Mage Guild',
+                label: isMobile ? 'Mage' : 'Mage Guild',
                 disabled: !hasMage,
                 tip: hasMage ? null : 'Build a Mage Guild first to view spells',
               },
@@ -496,8 +531,11 @@ export const TownScreen: React.FC<TownScreenProps> = ({
                   className={`hmm-btn hmm-btn-sm ${
                     tab === id ? 'hmm-btn-gold' : id === 'build' && townMaxed ? 'hmm-btn-green' : ''
                   }`}
-                  style={{ width: '100%' }}
-                  onClick={() => setTab(id)}
+                  style={{ width: '100%', whiteSpace: 'nowrap' }}
+                  onClick={() => {
+                    if (isMobile && panoramaExpanded) setPanoramaExpanded(false);
+                    setTab(id);
+                  }}
                 >
                   {label}
                 </button>
@@ -508,11 +546,13 @@ export const TownScreen: React.FC<TownScreenProps> = ({
       </div>
 
       {/* Bottom Command Deck: Clean Split Layout (no nested box-in-box borders) */}
+      {!(isMobile && panoramaExpanded) && (
       <div className="town-command-deck">
         {/* Left: Active Tab Content */}
-        <div className="custom-scroll" style={{ overflowY: 'auto', minHeight: 0, paddingRight: 6 }}>
+        {(!isMobile || tab !== 'army') && (
+        <div className="custom-scroll" style={{ overflowY: 'auto', minHeight: 0, paddingRight: isMobile ? 2 : 6 }}>
           {tab === 'recruit' && (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(235px, 1fr))', gap: 10 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'repeat(auto-fill, minmax(210px, 1fr))' : 'repeat(auto-fill, minmax(235px, 1fr))', gap: isMobile ? 8 : 10 }}>
               {unitIds.map((uId, idx) => {
                 const u = UNITS[uId];
                 const dwId = `dwelling_${idx + 1}` as BuildingId;
@@ -648,7 +688,9 @@ export const TownScreen: React.FC<TownScreenProps> = ({
               <div
                 style={{
                   display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fill, minmax(245px, 1fr))',
+                  gridTemplateColumns: isMobile
+                    ? 'repeat(auto-fill, minmax(260px, 1fr))'
+                    : 'repeat(auto-fill, minmax(275px, 1fr))',
                   gridAutoRows: '1fr',
                   gap: 9,
                 }}
@@ -670,6 +712,37 @@ export const TownScreen: React.FC<TownScreenProps> = ({
                   const cardReason = isUpgradeCard ? upgCheck?.reason : check.reason;
                   const affordable = canAfford(player.resources, cardCost);
                   const fullyDone = built && !isUpgradeCard;
+                  const missingPrereq = !isUpgradeCard && !built && b.requires.some((r) => !town.buildings.includes(r));
+                  const buildingSprite = getTownBuildingSprite(town.faction, b.id);
+                  const thumbSize = isMobile ? 56 : 62;
+
+                  const thumbBorder = fullyDone
+                    ? dwLv > 0
+                      ? '1.5px solid #eab308'
+                      : '1.5px solid rgba(74, 222, 128, 0.72)'
+                    : cardOk
+                      ? '1.5px solid #facc15'
+                      : missingPrereq
+                        ? '1px solid rgba(90, 74, 56, 0.45)'
+                        : '1px solid rgba(145, 112, 62, 0.5)';
+
+                  const thumbBg = fullyDone
+                    ? dwLv > 0
+                      ? 'radial-gradient(circle at 50% 60%, rgba(161, 98, 7, 0.42) 0%, rgba(20, 13, 7, 0.92) 100%)'
+                      : 'radial-gradient(circle at 50% 60%, rgba(22, 101, 52, 0.4) 0%, rgba(14, 12, 8, 0.92) 100%)'
+                    : cardOk
+                      ? 'radial-gradient(circle at 50% 60%, rgba(180, 125, 24, 0.36) 0%, rgba(19, 13, 8, 0.92) 100%)'
+                      : 'radial-gradient(circle at 50% 60%, rgba(42, 34, 26, 0.42) 0%, rgba(14, 10, 7, 0.94) 100%)';
+
+                  const imgFilter = fullyDone
+                    ? dwLv > 0
+                      ? 'drop-shadow(0 0 5px rgba(250, 204, 21, 0.6)) drop-shadow(0 2px 3px rgba(0, 0, 0, 0.7))'
+                      : 'drop-shadow(0 2px 4px rgba(0, 0, 0, 0.7))'
+                    : cardOk
+                      ? 'brightness(1.08) saturate(1.08) drop-shadow(0 0 6px rgba(250, 204, 21, 0.55))'
+                      : missingPrereq
+                        ? 'grayscale(1) brightness(0.45) contrast(0.95)'
+                        : 'grayscale(0.68) brightness(0.72)';
 
                   return (
                     <DelayedTooltip
@@ -697,7 +770,7 @@ export const TownScreen: React.FC<TownScreenProps> = ({
                     >
                       <div
                         style={{
-                          padding: '9px 11px',
+                          padding: '8px 10px',
                           minHeight: 82,
                           borderRadius: 6,
                           background: fullyDone
@@ -711,62 +784,132 @@ export const TownScreen: React.FC<TownScreenProps> = ({
                               ? '2px solid #facc15'
                               : '1px solid #4e3b24',
                           display: 'flex',
-                          flexDirection: 'column',
-                          justifyContent: 'space-between',
-                          gap: 6,
+                          alignItems: 'center',
+                          gap: 10,
                         }}
                       >
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
-                          <span
-                            className="font-heading"
+                        {/* Building Artwork Thumbnail with State Highlighting / Grayout */}
+                        <div
+                          style={{
+                            position: 'relative',
+                            width: thumbSize,
+                            height: thumbSize,
+                            flexShrink: 0,
+                            borderRadius: 6,
+                            border: thumbBorder,
+                            background: thumbBg,
+                            boxShadow: cardOk
+                              ? 'inset 0 0 10px rgba(250, 204, 21, 0.22), 0 2px 6px rgba(0, 0, 0, 0.5)'
+                              : 'inset 0 2px 5px rgba(0, 0, 0, 0.65)',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            overflow: 'hidden',
+                            padding: 3,
+                          }}
+                        >
+                          <img
+                            src={buildingSprite}
+                            alt={cardName}
+                            draggable={false}
                             style={{
-                              fontSize: 16,
-                              color: fullyDone ? '#86efac' : '#fde047',
-                              fontWeight: 700,
+                              width: '100%',
+                              height: '100%',
+                              objectFit: 'contain',
+                              filter: imgFilter,
+                              opacity: fullyDone || cardOk ? 1 : missingPrereq ? 0.62 : 0.84,
+                              transition: 'filter 0.16s ease, opacity 0.16s ease',
                             }}
-                          >
-                            {cardName}
-                          </span>
-                          {isUpgradeCard && (
-                            <img
-                              src={UNITS[nextUpgInfo!.unitId].sprite}
-                              alt={UNITS[nextUpgInfo!.unitId].name}
-                              style={{ width: 28, height: 28, objectFit: 'contain' }}
-                            />
-                          )}
+                          />
                         </div>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, minHeight: 32 }}>
-                          {fullyDone ? (
-                            <span style={{ fontSize: 15, color: dwLv > 0 ? '#fde047' : '#86efac', fontWeight: 700 }}>
-                              {dwLv > 0 ? 'Upgraded' : 'Built'}
+
+                        {/* Building Name, Costs & Action Button */}
+                        <div
+                          style={{
+                            flex: 1,
+                            minWidth: 0,
+                            display: 'flex',
+                            flexDirection: 'column',
+                            justifyContent: 'space-between',
+                            gap: 6,
+                            height: '100%',
+                          }}
+                        >
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                            <span
+                              className="font-heading"
+                              style={{
+                                fontSize: 15,
+                                color: fullyDone
+                                  ? '#86efac'
+                                  : cardOk
+                                    ? '#fde047'
+                                    : missingPrereq
+                                      ? '#a89a82'
+                                      : '#e5d4b3',
+                                fontWeight: 700,
+                                lineHeight: 1.18,
+                              }}
+                            >
+                              {cardName}
                             </span>
-                          ) : (
-                            <>
-                              <span style={{ fontSize: 14, color: affordable ? '#facc15' : '#fca5a5', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                                {Object.entries(cardCost).map(([k, v]) => {
-                                  const rm = RESOURCE_META[k as ResourceType];
-                                  return (
-                                    <span key={k} style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
-                                      <img src={rm.sprite} alt={rm.label} style={{ width: 17, height: 17, objectFit: 'contain' }} />
-                                      {v}
-                                    </span>
-                                  );
-                                })}
+                            {isUpgradeCard && (
+                              <img
+                                src={UNITS[nextUpgInfo!.unitId].sprite}
+                                alt={UNITS[nextUpgInfo!.unitId].name}
+                                style={{
+                                  width: 26,
+                                  height: 26,
+                                  objectFit: 'contain',
+                                  flexShrink: 0,
+                                  filter: cardOk ? undefined : 'grayscale(0.65) brightness(0.75)',
+                                }}
+                              />
+                            )}
+                          </div>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, minHeight: 30 }}>
+                            {fullyDone ? (
+                              <span style={{ fontSize: 14, color: dwLv > 0 ? '#fde047' : '#86efac', fontWeight: 700 }}>
+                                {dwLv > 0 ? 'Upgraded' : 'Built'}
                               </span>
-                              <button
-                                className={`hmm-btn hmm-btn-sm ${cardOk ? 'hmm-btn-gold' : ''}`}
-                                style={{ padding: '4px 12px', fontSize: 14 }}
-                                disabled={!cardOk}
-                                onClick={() =>
-                                  isUpgradeCard && dwTier
-                                    ? handleUpgradeDwelling(dwTier)
-                                    : handleConstruct(b.id)
-                                }
-                              >
-                                {isUpgradeCard ? 'Upgrade' : 'Build'}
-                              </button>
-                            </>
-                          )}
+                            ) : (
+                              <>
+                                <span
+                                  style={{
+                                    fontSize: 13,
+                                    color: affordable ? '#facc15' : '#fca5a5',
+                                    fontWeight: 700,
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: 5,
+                                    flexWrap: 'wrap',
+                                  }}
+                                >
+                                  {Object.entries(cardCost).map(([k, v]) => {
+                                    const rm = RESOURCE_META[k as ResourceType];
+                                    return (
+                                      <span key={k} style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
+                                        <img src={rm.sprite} alt={rm.label} style={{ width: 16, height: 16, objectFit: 'contain' }} />
+                                        {v}
+                                      </span>
+                                    );
+                                  })}
+                                </span>
+                                <button
+                                  className={`hmm-btn hmm-btn-sm ${cardOk ? 'hmm-btn-gold' : ''}`}
+                                  style={{ padding: '4px 10px', fontSize: 13, flexShrink: 0 }}
+                                  disabled={!cardOk}
+                                  onClick={() =>
+                                    isUpgradeCard && dwTier
+                                      ? handleUpgradeDwelling(dwTier)
+                                      : handleConstruct(b.id)
+                                  }
+                                >
+                                  {isUpgradeCard ? 'Upgrade' : 'Build'}
+                                </button>
+                              </>
+                            )}
+                          </div>
                         </div>
                       </div>
                     </DelayedTooltip>
@@ -789,7 +932,7 @@ export const TownScreen: React.FC<TownScreenProps> = ({
                   Move {visitingHero.name} outside the town gate before hiring a new Hero.
                 </div>
               ) : (
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'repeat(auto-fill, minmax(200px, 1fr))' : 'repeat(3, 1fr)', gap: 10 }}>
                   {(player.retreatedHeroes ?? []).map((rh) => (
                     <div
                       key={rh.id}
@@ -880,13 +1023,20 @@ export const TownScreen: React.FC<TownScreenProps> = ({
                 const stepCounts = [1, 5, 10];
                 return (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: '4px 6px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
+                    <div style={{ display: 'flex', alignItems: isMobile ? 'stretch' : 'center', flexDirection: isMobile ? 'column' : 'row', gap: isMobile ? 10 : 14, flexWrap: 'wrap' }}>
                       {/* Pay With */}
-                      <div>
+                      <div style={{ width: isMobile ? '100%' : undefined }}>
                         <div style={{ fontSize: 13, color: '#e5d4b3', fontWeight: 700, marginBottom: 5 }}>
                           Pay With
                         </div>
-                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 68px)', gap: 5 }}>
+                        <div
+                          style={{
+                            display: 'grid',
+                            gridTemplateColumns: isMobile ? 'repeat(auto-fill, minmax(58px, 1fr))' : 'repeat(7, 68px)',
+                            gap: 5,
+                            width: isMobile ? '100%' : undefined,
+                          }}
+                        >
                           {RESOURCE_TYPES.map((r) => (
                             <DelayedTooltip key={r} content={`Pay with ${RESOURCE_META[r].label} (Owned: ${player.resources[r].toLocaleString()})`}>
                               <button
@@ -918,10 +1068,10 @@ export const TownScreen: React.FC<TownScreenProps> = ({
                         </div>
                       </div>
 
-                      <div style={{ fontSize: 22, color: '#d4af37', alignSelf: 'center', paddingTop: 18 }}>➔</div>
+                      {!isMobile && <div style={{ fontSize: 22, color: '#d4af37', alignSelf: 'center', paddingTop: 18 }}>➔</div>}
 
                       {/* Receive (each tile displays its live exchange rate!) */}
-                      <div>
+                      <div style={{ width: isMobile ? '100%' : undefined }}>
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 5 }}>
                           <span style={{ fontSize: 13, color: '#e5d4b3', fontWeight: 700 }}>
                             Receive
@@ -934,7 +1084,14 @@ export const TownScreen: React.FC<TownScreenProps> = ({
                             </DelayedTooltip>
                           )}
                         </div>
-                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 82px)', gap: 5 }}>
+                        <div
+                          style={{
+                            display: 'grid',
+                            gridTemplateColumns: isMobile ? 'repeat(auto-fill, minmax(68px, 1fr))' : 'repeat(6, 82px)',
+                            gap: 5,
+                            width: isMobile ? '100%' : undefined,
+                          }}
+                        >
                           {RESOURCE_TYPES.filter((r) => r !== sellRes).map((r) => {
                             const rate = getMarketUnitRate(state, player, sellRes, r);
                             const isSelected = effectiveBuy === r;
@@ -990,9 +1147,10 @@ export const TownScreen: React.FC<TownScreenProps> = ({
                             key={steps}
                             className="hmm-btn hmm-btn-gold hmm-btn-sm"
                             style={{
-                              minWidth: 168,
-                              fontSize: 14,
-                              padding: '6px 12px',
+                              minWidth: isMobile ? 128 : 168,
+                              flex: isMobile ? '1 1 128px' : undefined,
+                              fontSize: isMobile ? 13 : 14,
+                              padding: '6px 10px',
                               display: 'inline-flex',
                               alignItems: 'center',
                               justifyContent: 'center',
@@ -1030,7 +1188,7 @@ export const TownScreen: React.FC<TownScreenProps> = ({
                   Build Mage Guild Level 1 to unlock spells and automatic Mana refills!
                 </div>
               ) : (
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'repeat(auto-fill, minmax(170px, 1fr))' : 'repeat(3, 1fr)', gap: 8 }}>
                   {town.mageGuildSpells
                     .filter((sid) => SPELLS[sid].level <= maxGuildLv)
                     .map((sid) => {
@@ -1058,8 +1216,10 @@ export const TownScreen: React.FC<TownScreenProps> = ({
             </div>
           )}
         </div>
+        )}
 
-        {/* Right: Garrison & Visiting Hero Army Exchange — clean borderless divider */}
+        {/* Right (or full Army tab on mobile): Garrison & Visiting Hero Army Exchange */}
+        {(!isMobile || tab === 'army') && (
         <div className="town-army-panel custom-scroll">
           <div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', minHeight: 24, marginBottom: 5 }}>
@@ -1184,6 +1344,18 @@ export const TownScreen: React.FC<TownScreenProps> = ({
                         : null;
                   return (
                     <>
+                      {isMobile && visitingHero && (
+                        <button
+                          className="hmm-btn hmm-btn-green hmm-btn-sm"
+                          style={{ padding: '3px 8px', fontSize: 12, whiteSpace: 'nowrap' }}
+                          onClick={() => {
+                            onQuickTransfer(selectedSlot.kind, selectedSlot.idx);
+                            setSelectedSlot(null);
+                          }}
+                        >
+                          {selectedSlot.kind === 'garrison' ? 'To Hero' : 'To Town'}
+                        </button>
+                      )}
                       <DelayedTooltip content={splitTip ?? 'Split selected stack in half'}>
                         <button
                           className="hmm-btn hmm-btn-sm"
@@ -1278,7 +1450,9 @@ export const TownScreen: React.FC<TownScreenProps> = ({
             </div>
           </div>
         </div>
+        )}
       </div>
+      )}
     </div>
   );
 };

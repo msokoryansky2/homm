@@ -10,6 +10,7 @@ import { DifficultyOption, FactionId, MapSizeOption, NewGameConfig, RichnessOpti
 import { DelayedTooltip } from './DelayedTooltip';
 import { MusicControl } from './MusicControl';
 import { TitleAnimatedBackdrop } from './TitleAnimatedBackdrop';
+import { useMobileLayout } from './useMobile';
 
 interface TitleScreenProps {
   saves: SaveSlotMeta[];
@@ -28,6 +29,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   onOpenLoadModal,
   onOpenCodex,
 }) => {
+  const { isMobile } = useMobileLayout();
   const [recentQuests, setRecentQuests] = useState<RecentQuestEntry[]>(() => listRecentQuestConfigs());
   const initialLast = recentQuests[0] ?? null;
 
@@ -113,15 +115,15 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         backgroundImage: `url('./assets/title_key_art.jpg')`,
         justifyContent: 'space-between',
         alignItems: 'center',
-        padding: '18px 20px 26px',
-        gap: 16,
+        padding: isMobile ? '12px 12px 22px' : '18px 20px 26px',
+        gap: isMobile ? 10 : 16,
       }}
     >
       <TitleAnimatedBackdrop />
       <div className="title-vignette" />
 
       {/* Discreet Top-Right Music Control */}
-      <div style={{ position: 'absolute', top: 16, right: 20, zIndex: 5 }}>
+      <div style={{ position: 'absolute', top: isMobile ? 10 : 16, right: isMobile ? 12 : 20, zIndex: 5 }}>
         <MusicControl />
       </div>
 
@@ -157,7 +159,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           flexShrink: 0,
         }}
       >
-        <div className="title-logo" style={{ marginTop: 2 }}>
+        <div className="title-logo" style={{ marginTop: isMobile ? 36 : 2 }}>
           <h1 className="font-display">Hires Of Medium Might</h1>
         </div>
 
@@ -324,7 +326,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
       </div>
 
       {/* Open Center Window — showcases the Knight, Sorceress, Castle & Dragon unobstructed! */}
-      <div style={{ flex: '1 1 auto', minHeight: 24, pointerEvents: 'none' }} />
+      <div style={{ flex: isMobile ? '0 1 12px' : '1 1 auto', minHeight: isMobile ? 4 : 24, pointerEvents: 'none' }} />
 
       {/* Bottom Block: All Game Settings & Launch Actions anchored cleanly along the bottom */}
       <div
@@ -334,8 +336,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
-          gap: 14,
-          width: 'min(1080px, 96vw)',
+          gap: isMobile ? 10 : 14,
+          width: isMobile ? '100%' : 'min(1080px, 96vw)',
           margin: '0 auto 2px',
           flexShrink: 0,
         }}
@@ -347,15 +349,23 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             display: 'flex',
             justifyContent: 'center',
             alignItems: 'center',
-            gap: 24,
+            gap: isMobile ? 10 : 24,
             flexWrap: 'wrap',
+            width: isMobile ? '100%' : undefined,
           }}
         >
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 5, width: isMobile ? '100%' : undefined }}>
             <div className="font-heading" style={groupLabelStyle}>
               MAP
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 92px))', gap: 7, maxWidth: '100%' }}>
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: isMobile ? 'repeat(4, minmax(0, 1fr))' : 'repeat(4, minmax(0, 92px))',
+                gap: isMobile ? 5 : 7,
+                maxWidth: '100%',
+              }}
+            >
               {(
                 [
                   ['small', 'Small'],
@@ -378,7 +388,11 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                 >
                   <button
                     className={`hmm-btn ${mapSize === sz ? 'hmm-btn-gold' : ''}`}
-                    style={{ width: '100%' }}
+                    style={{
+                      width: '100%',
+                      padding: isMobile ? '7px 4px' : undefined,
+                      fontSize: isMobile ? 14 : undefined,
+                    }}
                     onClick={() => {
                       setMapSize(sz);
                       if (sz === 'small') setAiCount(1);
@@ -392,11 +406,18 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             </div>
           </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 5, width: isMobile ? '100%' : undefined }}>
             <div className="font-heading" style={groupLabelStyle}>
               OPPONENTS
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 84px))', gap: 7, maxWidth: '100%' }}>
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: isMobile ? 'repeat(3, minmax(0, 1fr))' : 'repeat(3, minmax(0, 84px))',
+                gap: isMobile ? 5 : 7,
+                maxWidth: '100%',
+              }}
+            >
               {([1, 2, 3] as const).map((cnt) => {
                 const locked = mapSize === 'small' && cnt > 1;
                 return (
@@ -406,7 +427,11 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                   >
                     <button
                       className={`hmm-btn ${aiCount === cnt ? 'hmm-btn-gold' : ''}`}
-                      style={{ width: '100%' }}
+                      style={{
+                        width: '100%',
+                        padding: isMobile ? '7px 4px' : undefined,
+                        fontSize: isMobile ? 14 : undefined,
+                      }}
                       disabled={locked}
                       onClick={() => setAiCount(cnt)}
                     >
@@ -418,18 +443,29 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             </div>
           </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 5, width: isMobile ? '100%' : undefined }}>
             <div className="font-heading" style={groupLabelStyle}>
               DIFFICULTY
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 92px))', gap: 7, maxWidth: '100%' }}>
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: isMobile ? 'repeat(4, minmax(0, 1fr))' : 'repeat(4, minmax(0, 92px))',
+                gap: isMobile ? 5 : 7,
+                maxWidth: '100%',
+              }}
+            >
               {DIFFICULTY_LEVELS.map((d) => {
                 const prof = DIFFICULTY_PROFILES[d];
                 return (
                   <DelayedTooltip key={d} content={prof.campaignDesc}>
                     <button
                       className={`hmm-btn ${difficulty === d ? 'hmm-btn-gold' : ''}`}
-                      style={{ width: '100%' }}
+                      style={{
+                        width: '100%',
+                        padding: isMobile ? '7px 4px' : undefined,
+                        fontSize: isMobile ? 14 : undefined,
+                      }}
                       onClick={() => setDifficulty(d)}
                     >
                       {prof.label}
@@ -440,11 +476,18 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             </div>
           </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 5, width: isMobile ? '100%' : undefined }}>
             <div className="font-heading" style={groupLabelStyle}>
               RESOURCES
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 102px))', gap: 7, maxWidth: '100%' }}>
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: isMobile ? 'repeat(3, minmax(0, 1fr))' : 'repeat(3, minmax(0, 102px))',
+                gap: isMobile ? 5 : 7,
+                maxWidth: '100%',
+              }}
+            >
               {(
                 [
                   ['poor', 'Poor', 'Scarce mines, smaller piles & fewer artifacts — tense survival economy.'],
@@ -455,7 +498,11 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                 <DelayedTooltip key={rKey} content={tip}>
                   <button
                     className={`hmm-btn ${richness === rKey ? 'hmm-btn-gold' : ''}`}
-                    style={{ width: '100%' }}
+                    style={{
+                      width: '100%',
+                      padding: isMobile ? '7px 4px' : undefined,
+                      fontSize: isMobile ? 14 : undefined,
+                    }}
                     onClick={() => setRichness(rKey)}
                   >
                     {label}
@@ -576,13 +623,17 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             display: 'flex',
             justifyContent: 'center',
             alignItems: 'center',
-            gap: 14,
+            gap: isMobile ? 10 : 14,
             flexWrap: 'wrap',
           }}
         >
           <button
             className="hmm-btn hmm-btn-gold"
-            style={{ width: 196, height: 54, fontSize: 21 }}
+            style={{
+              width: isMobile ? 'min(168px, 44vw)' : 196,
+              height: isMobile ? 46 : 54,
+              fontSize: isMobile ? 18 : 21,
+            }}
             onClick={handleLaunch}
           >
             Begin Quest
@@ -594,7 +645,11 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             >
               <button
                 className="hmm-btn hmm-btn-green"
-                style={{ width: 196, height: 54, fontSize: 21 }}
+                style={{
+                  width: isMobile ? 'min(168px, 44vw)' : 196,
+                  height: isMobile ? 46 : 54,
+                  fontSize: isMobile ? 18 : 21,
+                }}
                 onClick={() => onLoadSave('autosave')}
               >
                 Continue
@@ -604,7 +659,11 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
 
           <button
             className="hmm-btn"
-            style={{ width: 196, height: 54, fontSize: 21 }}
+            style={{
+              width: isMobile ? 'min(168px, 44vw)' : 196,
+              height: isMobile ? 46 : 54,
+              fontSize: isMobile ? 18 : 21,
+            }}
             onClick={onOpenLoadModal}
           >
             Load
