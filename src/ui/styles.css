@@ -1028,15 +1028,21 @@ body,
 
 .combat-mobile-actions {
   display: flex;
-  align-items: center;
+  flex-direction: column;
   gap: 5px;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-  scrollbar-width: none;
-  padding-bottom: 1px;
+  width: 100%;
 }
 
-.combat-mobile-actions::-webkit-scrollbar,
+.combat-mobile-actions-row {
+  display: grid;
+  gap: 5px;
+  width: 100%;
+}
+
+.combat-mobile-actions-row-top {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
 .topbar-resources::-webkit-scrollbar,
 .town-tab-bar::-webkit-scrollbar,
 .codex-tabs-mobile::-webkit-scrollbar {
@@ -1044,10 +1050,59 @@ body,
 }
 
 .combat-mobile-actions .hmm-btn-sm {
-  flex: 0 0 auto;
-  padding: 5px 10px;
-  font-size: 13px;
+  width: 100%;
+  min-width: 0;
+  padding: 5px 4px;
+  font-size: 12.5px;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.combat-overlay.combat-overlay-landscape {
+  grid-template-columns: minmax(0, 1fr) calc(98px + env(safe-area-inset-right));
+  grid-template-rows: 38px minmax(0, 1fr) auto;
+}
+
+.combat-overlay.combat-overlay-landscape .combat-header {
+  grid-column: 1 / -1;
+}
+
+.combat-overlay.combat-overlay-landscape .combat-footer {
+  grid-column: 1 / -1;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 4px max(8px, env(safe-area-inset-right)) max(4px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+}
+
+.combat-overlay.combat-overlay-landscape .init-card {
+  width: 38px;
+  height: 44px;
+}
+
+.combat-landscape-sidebar {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  padding: 5px max(6px, env(safe-area-inset-right)) 5px 6px;
+  min-height: 0;
+  overflow-y: auto;
+  background-image:
+    var(--grain-tex),
+    linear-gradient(180deg, #2e2015 0%, #170f0a 100%);
+  border-left: 3px ridge #b58932;
+}
+
+.combat-landscape-sidebar .hmm-btn-sm {
+  width: 100%;
+  flex: 1 1 0;
+  max-height: 36px;
+  min-height: 26px;
+  padding: 2px 4px;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 @media (max-width: 900px), (max-height: 540px) {
@@ -1274,20 +1329,20 @@ body,
 }
 
 @media (max-height: 540px) and (min-width: 600px) {
-  /* Mobile Landscape: maximize battlefield height by keeping Combat header & footer single-row */
-  .combat-overlay {
+  /* Mobile Landscape: maximize battlefield height by keeping Combat header compact */
+  .combat-overlay:not(.combat-overlay-landscape) {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: 38px minmax(0, 1fr) auto;
   }
 
-  .combat-footer {
+  .combat-overlay:not(.combat-overlay-landscape) .combat-footer {
     grid-template-columns: minmax(0, auto) minmax(0, 1fr);
     gap: 8px;
     padding: 4px max(8px, env(safe-area-inset-right)) max(4px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
     align-items: center;
   }
 
-  .combat-controls-group {
+  .combat-overlay:not(.combat-overlay-landscape) .combat-controls-group {
     max-width: 58vw;
   }
 

@@ -1874,7 +1874,7 @@ export const CombatView: React.FC<CombatViewProps> = ({
   const activeUnit = activeStack ? UNITS[activeStack.unitId] : null;
 
   return (
-    <div className="combat-overlay">
+    <div className={`combat-overlay${isLandscapeMobile ? ' combat-overlay-landscape' : ''}`}>
       {/* Top Combat Header */}
       <div className="combat-header">
         <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? 6 : 10, minWidth: 0 }}>
@@ -2344,70 +2344,145 @@ export const CombatView: React.FC<CombatViewProps> = ({
           })()}
       </div>
 
-      {/* Bottom Footer: Action Controls + Initiative Ribbon */}
+      {/* Mobile Landscape Right-Side Action Sidebar (stacked vertically beside battlefield!) */}
+      {isLandscapeMobile && (
+        <div className="combat-landscape-sidebar" role="toolbar" aria-label="Battle actions">
+          <button
+            className="hmm-btn hmm-btn-gold hmm-btn-sm"
+            disabled={!humanCanCast || isAnimating}
+            onClick={() => setShowSpellbook(true)}
+          >
+            Spells
+          </button>
+          <button
+            className="hmm-btn hmm-btn-sm"
+            disabled={!isHumanTurn || isAnimating || Boolean(activeStack?.hasWaited)}
+            onClick={() => {
+              const c: CombatState = JSON.parse(JSON.stringify(combat));
+              if (performWait(gameState, c)) commitAnimatedTransition(combat, c);
+            }}
+          >
+            Wait
+          </button>
+          <button
+            className="hmm-btn hmm-btn-sm"
+            disabled={!isHumanTurn || isAnimating}
+            onClick={() => {
+              const c: CombatState = JSON.parse(JSON.stringify(combat));
+              if (performDefend(gameState, c)) commitAnimatedTransition(combat, c);
+            }}
+          >
+            Defend
+          </button>
+          <button
+            className={`hmm-btn ${autoPlay ? 'hmm-btn-gold' : 'hmm-btn-green'} hmm-btn-sm`}
+            disabled={combat.finished}
+            onClick={handleToggleAutoPlay}
+          >
+            {autoPlay ? 'Stop' : 'Auto'}
+          </button>
+          <button
+            className="hmm-btn hmm-btn-green hmm-btn-sm"
+            disabled={combat.finished}
+            onClick={handleAutoFinish}
+          >
+            Finish
+          </button>
+          {!meleeActions && (
+            <>
+              <button
+                className="hmm-btn hmm-btn-danger hmm-btn-sm"
+                disabled={!canRetreat}
+                onClick={() => setConfirmFlee('retreat')}
+              >
+                Retreat
+              </button>
+              <button
+                className="hmm-btn hmm-btn-sm"
+                disabled={!canSurrender}
+                onClick={() => setConfirmFlee('surrender')}
+              >
+                Surrender
+              </button>
+            </>
+          )}
+        </div>
+      )}
+
+      {/* Bottom Footer: Action Controls (desktop + mobile portrait) + Initiative Ribbon */}
       <div className="combat-footer">
+        {!isLandscapeMobile && (
         <div className="combat-controls-group">
           {isMobile ? (
             <div className="combat-mobile-actions">
-              <button
-                className="hmm-btn hmm-btn-gold hmm-btn-sm"
-                disabled={!humanCanCast || isAnimating}
-                onClick={() => setShowSpellbook(true)}
-              >
-                Spells
-              </button>
-              <button
-                className="hmm-btn hmm-btn-sm"
-                disabled={!isHumanTurn || isAnimating || Boolean(activeStack?.hasWaited)}
-                onClick={() => {
-                  const c: CombatState = JSON.parse(JSON.stringify(combat));
-                  if (performWait(gameState, c)) commitAnimatedTransition(combat, c);
+              <div className="combat-mobile-actions-row combat-mobile-actions-row-top">
+                <button
+                  className="hmm-btn hmm-btn-gold hmm-btn-sm"
+                  disabled={!humanCanCast || isAnimating}
+                  onClick={() => setShowSpellbook(true)}
+                >
+                  Spells
+                </button>
+                <button
+                  className="hmm-btn hmm-btn-sm"
+                  disabled={!isHumanTurn || isAnimating || Boolean(activeStack?.hasWaited)}
+                  onClick={() => {
+                    const c: CombatState = JSON.parse(JSON.stringify(combat));
+                    if (performWait(gameState, c)) commitAnimatedTransition(combat, c);
+                  }}
+                >
+                  Wait
+                </button>
+                <button
+                  className="hmm-btn hmm-btn-sm"
+                  disabled={!isHumanTurn || isAnimating}
+                  onClick={() => {
+                    const c: CombatState = JSON.parse(JSON.stringify(combat));
+                    if (performDefend(gameState, c)) commitAnimatedTransition(combat, c);
+                  }}
+                >
+                  Defend
+                </button>
+              </div>
+              <div
+                className="combat-mobile-actions-row"
+                style={{
+                  gridTemplateColumns: meleeActions ? 'repeat(2, minmax(0, 1fr))' : 'repeat(4, minmax(0, 1fr))',
                 }}
               >
-                Wait
-              </button>
-              <button
-                className="hmm-btn hmm-btn-sm"
-                disabled={!isHumanTurn || isAnimating}
-                onClick={() => {
-                  const c: CombatState = JSON.parse(JSON.stringify(combat));
-                  if (performDefend(gameState, c)) commitAnimatedTransition(combat, c);
-                }}
-              >
-                Defend
-              </button>
-              <button
-                className={`hmm-btn ${autoPlay ? 'hmm-btn-gold' : 'hmm-btn-green'} hmm-btn-sm`}
-                disabled={combat.finished}
-                onClick={handleToggleAutoPlay}
-              >
-                {autoPlay ? 'Stop' : 'Auto'}
-              </button>
-              <button
-                className="hmm-btn hmm-btn-green hmm-btn-sm"
-                disabled={combat.finished}
-                onClick={handleAutoFinish}
-              >
-                Finish
-              </button>
-              {!meleeActions && (
-                <>
-                  <button
-                    className="hmm-btn hmm-btn-danger hmm-btn-sm"
-                    disabled={!canRetreat}
-                    onClick={() => setConfirmFlee('retreat')}
-                  >
-                    Retreat
-                  </button>
-                  <button
-                    className="hmm-btn hmm-btn-sm"
-                    disabled={!canSurrender}
-                    onClick={() => setConfirmFlee('surrender')}
-                  >
-                    Surrender
-                  </button>
-                </>
-              )}
+                <button
+                  className={`hmm-btn ${autoPlay ? 'hmm-btn-gold' : 'hmm-btn-green'} hmm-btn-sm`}
+                  disabled={combat.finished}
+                  onClick={handleToggleAutoPlay}
+                >
+                  {autoPlay ? 'Stop' : 'Auto'}
+                </button>
+                <button
+                  className="hmm-btn hmm-btn-green hmm-btn-sm"
+                  disabled={combat.finished}
+                  onClick={handleAutoFinish}
+                >
+                  Finish
+                </button>
+                {!meleeActions && (
+                  <>
+                    <button
+                      className="hmm-btn hmm-btn-danger hmm-btn-sm"
+                      disabled={!canRetreat}
+                      onClick={() => setConfirmFlee('retreat')}
+                    >
+                      Retreat
+                    </button>
+                    <button
+                      className="hmm-btn hmm-btn-sm"
+                      disabled={!canSurrender}
+                      onClick={() => setConfirmFlee('surrender')}
+                    >
+                      Surrender
+                    </button>
+                  </>
+                )}
+              </div>
             </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -2510,6 +2585,7 @@ export const CombatView: React.FC<CombatViewProps> = ({
             </div>
           )}
         </div>
+        )}
 
         {/* Initiative Order Ribbon */}
         <div style={{ minWidth: 0 }}>
