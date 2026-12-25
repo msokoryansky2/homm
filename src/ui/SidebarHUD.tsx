@@ -149,9 +149,16 @@ export const SidebarHUD: React.FC<SidebarHUDProps> = ({
 
   const mapBtnHoldTimerRef = useRef<number | null>(null);
   const mapBtnLongPressedRef = useRef(false);
+  const desktopDragPointerRef = useRef<number | null>(null);
+  const popupDragRef = useRef<{ pointerId: number; startX: number; startY: number; dragged: boolean } | null>(null);
   const pinnedHoldTimerRef = useRef<number | null>(null);
-  const pinnedHoldStartRef = useRef<{ x: number; y: number } | null>(null);
-  const pinnedLongPressedRef = useRef(false);
+  const pinnedDragRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    dragged: boolean;
+    longPressed: boolean;
+  } | null>(null);
 
   const canPinMinimap = isMobile && viewportW >= viewportH * 1.5;
   const showPinnedMinimap = canPinMinimap && pinnedMinimap;
@@ -364,14 +371,72 @@ export const SidebarHUD: React.FC<SidebarHUDProps> = ({
 
   const jumpFromMinimapPoint = (canvas: HTMLCanvasElement, clientX: number, clientY: number) => {
     const rect = canvas.getBoundingClientRect();
-    const tx = Math.max(0, Math.min(state.width - 1, Math.floor(((clientX - rect.left) / rect.width) * state.width)));
-    const ty = Math.max(0, Math.min(state.height - 1, Math.floor(((clientY - rect.top) / rect.height) * state.height)));
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const tx = Math.max(0, Math.min(state.width - 1, ((clientX - rect.left) / rect.width) * state.width));
+    const ty = Math.max(0, Math.min(state.height - 1, ((clientY - rect.top) / rect.height) * state.height));
     onJumpCamera(tx, ty);
   };
 
-  const handleMinimapClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
+  // Desktop minimap live drag-to-pan handlers
+  const handleDesktopMinimapPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    desktopDragPointerRef.current = e.pointerId;
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore if pointer capture unavailable
+    }
     jumpFromMinimapPoint(e.currentTarget, e.clientX, e.clientY);
-    if (isMobile && !showPinnedMinimap) setMinimapOpen(false);
+  };
+
+  const handleDesktopMinimapPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (desktopDragPointerRef.current !== e.pointerId) return;
+    jumpFromMinimapPoint(e.currentTarget, e.clientX, e.clientY);
+  };
+
+  const handleDesktopMinimapPointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (desktopDragPointerRef.current === e.pointerId) {
+      desktopDragPointerRef.current = null;
+    }
+  };
+
+  // Mobile on-demand minimap popup live drag-to-pan handlers
+  const handlePopupMinimapPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    popupDragRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      dragged: false,
+    };
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore if pointer capture unavailable
+    }
+    jumpFromMinimapPoint(e.currentTarget, e.clientX, e.clientY);
+  };
+
+  const handlePopupMinimapPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const st = popupDragRef.current;
+    if (!st || st.pointerId !== e.pointerId) return;
+    if (!st.dragged && Math.hypot(e.clientX - st.startX, e.clientY - st.startY) > 6) {
+      st.dragged = true;
+    }
+    jumpFromMinimapPoint(e.currentTarget, e.clientX, e.clientY);
+  };
+
+  const handlePopupMinimapPointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const st = popupDragRef.current;
+    if (!st || st.pointerId !== e.pointerId) return;
+    popupDragRef.current = null;
+    setMinimapOpen(false);
+  };
+
+  const handlePopupMinimapPointerCancel = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (popupDragRef.current?.pointerId === e.pointerId) {
+      popupDragRef.current = null;
+    }
   };
 
   // Long-hold helpers for Mobile Map Button (in wide landscape: >= 1.5x aspect ratio)
@@ -393,40 +458,66 @@ export const SidebarHUD: React.FC<SidebarHUDProps> = ({
     }, 450);
   };
 
-  // Long-hold helpers for Pinned Permanent Minimap (to unpin back to on-demand!)
-  const clearPinnedHold = () => {
+  // Pinned Permanent Minimap: tap jumps, drag pans live in sync, long-hold (still) opens unpin menu!
+  const clearPinnedHoldTimer = () => {
     if (pinnedHoldTimerRef.current !== null) {
       window.clearTimeout(pinnedHoldTimerRef.current);
       pinnedHoldTimerRef.current = null;
     }
-    pinnedHoldStartRef.current = null;
   };
 
   const handlePinnedMinimapPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    clearPinnedHold();
-    pinnedLongPressedRef.current = false;
-    pinnedHoldStartRef.current = { x: e.clientX, y: e.clientY };
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    clearPinnedHoldTimer();
+    const stateObj = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      dragged: false,
+      longPressed: false,
+    };
+    pinnedDragRef.current = stateObj;
     pinnedHoldTimerRef.current = window.setTimeout(() => {
       pinnedHoldTimerRef.current = null;
-      pinnedLongPressedRef.current = true;
-      setPinMenuOpen(true);
+      if (pinnedDragRef.current === stateObj && !stateObj.dragged) {
+        stateObj.longPressed = true;
+        setPinMenuOpen(true);
+      }
     }, 450);
   };
 
   const handlePinnedMinimapPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    const start = pinnedHoldStartRef.current;
-    if (!start) return;
-    if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > 10) {
-      clearPinnedHold();
+    const st = pinnedDragRef.current;
+    if (!st || st.pointerId !== e.pointerId || st.longPressed) return;
+    if (!st.dragged && Math.hypot(e.clientX - st.startX, e.clientY - st.startY) > 8) {
+      clearPinnedHoldTimer();
+      st.dragged = true;
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore if pointer capture unavailable
+      }
+    }
+    if (st.dragged) {
+      jumpFromMinimapPoint(e.currentTarget, e.clientX, e.clientY);
     }
   };
 
-  const handlePinnedMinimapClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
-    if (pinnedLongPressedRef.current) {
-      pinnedLongPressedRef.current = false;
-      return;
+  const handlePinnedMinimapPointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const st = pinnedDragRef.current;
+    if (!st || st.pointerId !== e.pointerId) return;
+    clearPinnedHoldTimer();
+    pinnedDragRef.current = null;
+    if (!st.longPressed && !st.dragged) {
+      jumpFromMinimapPoint(e.currentTarget, e.clientX, e.clientY);
     }
-    jumpFromMinimapPoint(e.currentTarget, e.clientX, e.clientY);
+  };
+
+  const handlePinnedMinimapPointerCancel = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (pinnedDragRef.current?.pointerId === e.pointerId) {
+      clearPinnedHoldTimer();
+      pinnedDragRef.current = null;
+    }
   };
 
   if (!isMobile) {
@@ -434,11 +525,15 @@ export const SidebarHUD: React.FC<SidebarHUDProps> = ({
       <aside className="sidebar-hud">
         {/* Pinned Top: Minimap + Action Buttons + Selected Hero */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10, flexShrink: 0 }}>
-          {/* Minimap */}
+          {/* Minimap (click or drag to pan main map smoothly in sync!) */}
           <div style={{ display: 'flex', justifyContent: 'center' }}>
             <canvas
               ref={minimapRef}
-              onClick={handleMinimapClick}
+              aria-label="World minimap"
+              onPointerDown={handleDesktopMinimapPointerDown}
+              onPointerMove={handleDesktopMinimapPointerMove}
+              onPointerUp={handleDesktopMinimapPointerUp}
+              onPointerCancel={handleDesktopMinimapPointerUp}
               style={{
                 width: 204,
                 height: 204,
@@ -817,14 +912,12 @@ export const SidebarHUD: React.FC<SidebarHUDProps> = ({
         >
           <canvas
             ref={minimapRef}
-            aria-label="Pinned minimap (tap to jump, hold to unpin)"
+            aria-label="Pinned minimap (tap or drag to pan, hold to unpin)"
             onPointerDown={handlePinnedMinimapPointerDown}
             onPointerMove={handlePinnedMinimapPointerMove}
-            onPointerUp={clearPinnedHold}
-            onPointerLeave={clearPinnedHold}
-            onPointerCancel={clearPinnedHold}
+            onPointerUp={handlePinnedMinimapPointerUp}
+            onPointerCancel={handlePinnedMinimapPointerCancel}
             onContextMenu={(e) => e.preventDefault()}
-            onClick={handlePinnedMinimapClick}
             style={{
               width: pinnedSize,
               height: pinnedSize,
@@ -838,11 +931,15 @@ export const SidebarHUD: React.FC<SidebarHUDProps> = ({
         </div>
       )}
 
-      {/* Mobile On-Demand Pure Minimap Popup (ONLY the minimap, tap map to jump or tap outside to close) */}
+      {/* Mobile On-Demand Pure Minimap Popup (ONLY the minimap — tap or drag to pan live, tap outside to close) */}
       {minimapOpen && !showPinnedMinimap && (
         <div
           className="modal-backdrop"
-          style={{ zIndex: 42 }}
+          style={{
+            zIndex: 42,
+            background: 'rgba(8, 5, 3, 0.35)',
+            backdropFilter: 'none',
+          }}
           onClick={() => setMinimapOpen(false)}
         >
           <div
@@ -855,7 +952,10 @@ export const SidebarHUD: React.FC<SidebarHUDProps> = ({
             <canvas
               ref={minimapRef}
               aria-label="World minimap"
-              onClick={handleMinimapClick}
+              onPointerDown={handlePopupMinimapPointerDown}
+              onPointerMove={handlePopupMinimapPointerMove}
+              onPointerUp={handlePopupMinimapPointerUp}
+              onPointerCancel={handlePopupMinimapPointerCancel}
               style={{
                 width: 'min(264px, 78vw, 72dvh)',
                 height: 'min(264px, 78vw, 72dvh)',

@@ -1111,23 +1111,25 @@ export const AdventureCanvas: React.FC<AdventureCanvasProps> = ({
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
             const icon =
-              obj.type === 'artifact'
-                ? ARTIFACTS[obj.artifactId ?? '']?.icon ?? '👑'
-                : obj.type === 'campfire'
-                  ? '🔥'
-                  : obj.resourceType === 'gold'
-                    ? '🪙'
-                    : obj.resourceType === 'wood'
-                      ? '🪵'
-                      : obj.resourceType === 'ore'
-                        ? '🪨'
-                        : obj.resourceType === 'crystal'
-                          ? '💎'
-                          : obj.resourceType === 'gems'
-                            ? '💠'
-                            : obj.resourceType === 'mercury'
-                              ? '🧪'
-                              : '🌋';
+              obj.type === 'monster'
+                ? '⚔️'
+                : obj.type === 'artifact'
+                  ? ARTIFACTS[obj.artifactId ?? '']?.icon ?? '👑'
+                  : obj.type === 'campfire'
+                    ? '🔥'
+                    : obj.resourceType === 'gold'
+                      ? '🪙'
+                      : obj.resourceType === 'wood'
+                        ? '🪵'
+                        : obj.resourceType === 'ore'
+                          ? '🪨'
+                          : obj.resourceType === 'crystal'
+                            ? '💎'
+                            : obj.resourceType === 'gems'
+                              ? '💠'
+                              : obj.resourceType === 'mercury'
+                                ? '🧪'
+                                : '🌋';
             ctx.fillText(icon, px + tileSize / 2, py + tileSize / 2 + 1);
           }
 
