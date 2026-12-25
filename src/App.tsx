@@ -691,6 +691,7 @@ export function App() {
         onTileClick={handleTileClick}
         onTileDoubleClick={handleTileDoubleClick}
         onCameraChange={setCameraView}
+        onOpenHeroModal={() => selectedHero && setOpenHeroModal(true)}
       />
 
       <SidebarHUD

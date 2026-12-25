@@ -2,8 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ARTIFACTS } from '../engine/data/artifacts';
 import { FACTIONS } from '../engine/data/factions';
 import { UNITS } from '../engine/data/units';
-import { estimateArmyStrength, formatStackGroupPhrase } from '../engine/helpers';
-import { PathStep } from '../engine/pathfinding';
+import { estimateArmyStrength, formatStackGroupPhrase, getHeroEffectiveStats } from '../engine/helpers';
+import { getDisplayMovement, PathStep } from '../engine/pathfinding';
 import { GameState, Hero, MapObject, TerrainType } from '../engine/types';
 import { getCachedImage, subscribeImageLoads } from './imageCache';
 import { getMapAtlas } from './mapTextures';
@@ -17,6 +17,7 @@ interface AdventureCanvasProps {
   onTileClick: (x: number, y: number) => void;
   onTileDoubleClick: (x: number, y: number) => void;
   onCameraChange?: (view: { cx: number; cy: number; tilesW: number; tilesH: number }) => void;
+  onOpenHeroModal?: () => void;
 }
 
 function objectSpritePath(obj: MapObject): string | null {
@@ -63,6 +64,7 @@ export const AdventureCanvas: React.FC<AdventureCanvasProps> = ({
   onTileClick,
   onTileDoubleClick,
   onCameraChange,
+  onOpenHeroModal,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -1678,6 +1680,13 @@ export const AdventureCanvas: React.FC<AdventureCanvasProps> = ({
   };
 
   const zoomPct = Math.round((tileSize / defaultTileSize) * 100);
+  const humanPlayer = state.players.find((p) => !p.isAI) ?? state.players[0];
+  const mobileSelectedHero = isMobile
+    ? state.heroes.find((h) => h.id === state.selectedHeroId && h.ownerId === humanPlayer.id) ??
+      state.heroes.find((h) => h.ownerId === humanPlayer.id) ??
+      null
+    : null;
+  const mobileHeroEff = mobileSelectedHero ? getHeroEffectiveStats(mobileSelectedHero) : null;
 
   return (
     <div ref={containerRef} className="map-viewport">
@@ -1703,6 +1712,84 @@ export const AdventureCanvas: React.FC<AdventureCanvasProps> = ({
         onTouchEnd={handleTouchEnd}
         onTouchCancel={handleTouchEnd}
       />
+
+      {/* Mobile Selected Hero Pill — upper-left of map (opposite Zoom controls) so bottom dock stays roomy! */}
+      {isMobile && mobileSelectedHero && mobileHeroEff && onOpenHeroModal && (
+        <div
+          className="hmm-panel"
+          onClick={(e) => {
+            e.stopPropagation();
+            onOpenHeroModal();
+          }}
+          onMouseDown={(e) => e.stopPropagation()}
+          onTouchStart={(e) => e.stopPropagation()}
+          role="button"
+          aria-label={`Open ${mobileSelectedHero.name}`}
+          style={{
+            position: 'absolute',
+            top: 8,
+            left: 8,
+            display: 'flex',
+            alignItems: 'center',
+            gap: 6,
+            padding: '4px 7px 4px 4px',
+            zIndex: 12,
+            cursor: 'pointer',
+          }}
+        >
+          <img
+            src={mobileSelectedHero.portrait}
+            alt={mobileSelectedHero.name}
+            style={{
+              width: 34,
+              height: 34,
+              borderRadius: 4,
+              border: '1.5px solid #eab308',
+              objectFit: 'cover',
+              flexShrink: 0,
+              display: 'block',
+            }}
+          />
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 3, width: 46, minWidth: 0 }}>
+            <div
+              className="font-heading"
+              style={{
+                fontSize: 10.5,
+                color: '#fde047',
+                fontWeight: 700,
+                lineHeight: 1.05,
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+              }}
+            >
+              {mobileSelectedHero.name.split(' ')[0]}
+            </div>
+            <div style={{ height: 5, background: '#111', borderRadius: 3, overflow: 'hidden' }}>
+              <div
+                style={{
+                  width: `${
+                    getDisplayMovement(mobileSelectedHero.movement) === 0
+                      ? 0
+                      : Math.min(100, (mobileSelectedHero.movement / mobileHeroEff.maxMovement) * 100)
+                  }%`,
+                  height: '100%',
+                  background: '#4ade80',
+                }}
+              />
+            </div>
+            <div style={{ height: 5, background: '#111', borderRadius: 3, overflow: 'hidden' }}>
+              <div
+                style={{
+                  width: `${Math.min(100, (mobileSelectedHero.mana / mobileHeroEff.maxMana) * 100)}%`,
+                  height: '100%',
+                  background: '#38bdf8',
+                }}
+              />
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Map Zoom Controls */}
       <div

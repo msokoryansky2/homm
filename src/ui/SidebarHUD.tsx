@@ -713,49 +713,8 @@ export const SidebarHUD: React.FC<SidebarHUDProps> = ({
 
   return (
     <>
-      {/* Mobile Floating Bottom Action Dock */}
+      {/* Mobile Floating Bottom Action Dock (Hero portrait sits in upper-left of map so Trade fits cleanly!) */}
       <div className="mobile-hud-dock" role="toolbar" aria-label="Adventure actions">
-        {selectedHero && eff && (
-          <button
-            className="hmm-btn hmm-btn-sm mobile-dock-hero"
-            aria-label={`Open ${selectedHero.name}`}
-            onClick={onOpenHeroModal}
-          >
-            <img
-              src={selectedHero.portrait}
-              alt={selectedHero.name}
-              style={{
-                width: 34,
-                height: 34,
-                borderRadius: 4,
-                border: '1.5px solid #eab308',
-                objectFit: 'cover',
-                flexShrink: 0,
-              }}
-            />
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 3, width: 38, minWidth: 0 }}>
-              <div style={{ height: 5, background: '#111', borderRadius: 3, overflow: 'hidden' }}>
-                <div
-                  style={{
-                    width: `${getDisplayMovement(selectedHero.movement) === 0 ? 0 : Math.min(100, (selectedHero.movement / eff.maxMovement) * 100)}%`,
-                    height: '100%',
-                    background: '#4ade80',
-                  }}
-                />
-              </div>
-              <div style={{ height: 5, background: '#111', borderRadius: 3, overflow: 'hidden' }}>
-                <div
-                  style={{
-                    width: `${Math.min(100, (selectedHero.mana / eff.maxMana) * 100)}%`,
-                    height: '100%',
-                    background: '#38bdf8',
-                  }}
-                />
-              </div>
-            </div>
-          </button>
-        )}
-
         <button
           className={`hmm-btn hmm-btn-sm mobile-dock-btn ${hasPlannedPath ? 'hmm-btn-green' : ''}`}
           disabled={!hasPlannedPath || isAITurn}

@@ -821,54 +821,6 @@ export const TownScreen: React.FC<TownScreenProps> = ({
                               transition: 'filter 0.16s ease, opacity 0.16s ease',
                             }}
                           />
-                          {fullyDone && (
-                            <span
-                              style={{
-                                position: 'absolute',
-                                top: 2,
-                                right: 2,
-                                width: 16,
-                                height: 16,
-                                borderRadius: '50%',
-                                background: dwLv > 0 ? '#ca8a04' : '#15803d',
-                                border: '1px solid #fef08a',
-                                color: '#fff',
-                                fontSize: 10,
-                                fontWeight: 900,
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                lineHeight: 1,
-                                boxShadow: '0 1px 3px rgba(0, 0, 0, 0.75)',
-                              }}
-                            >
-                              {dwLv > 0 ? '★' : '✓'}
-                            </span>
-                          )}
-                          {isUpgradeCard && (
-                            <span
-                              style={{
-                                position: 'absolute',
-                                top: 2,
-                                right: 2,
-                                width: 16,
-                                height: 16,
-                                borderRadius: '50%',
-                                background: cardOk ? '#b45309' : '#3f3428',
-                                border: cardOk ? '1px solid #fde047' : '1px solid #7c6a53',
-                                color: cardOk ? '#fef08a' : '#a8a29e',
-                                fontSize: 10,
-                                fontWeight: 900,
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                lineHeight: 1,
-                                boxShadow: '0 1px 3px rgba(0, 0, 0, 0.75)',
-                              }}
-                            >
-                              ▲
-                            </span>
-                          )}
                         </div>
 
                         {/* Building Name, Costs & Action Button */}
