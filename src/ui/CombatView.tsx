@@ -2022,7 +2022,17 @@ export const CombatView: React.FC<CombatViewProps> = ({
       </div>
 
       {/* Center 11×9 Hex Canvas */}
-      <div ref={wrapRef} style={{ position: 'relative', overflow: 'hidden', width: '100%', height: '100%' }}>
+      <div
+        ref={wrapRef}
+        style={{
+          position: 'relative',
+          overflow: 'hidden',
+          width: '100%',
+          maxWidth: '100%',
+          minWidth: 0,
+          height: '100%',
+        }}
+      >
         <canvas
           ref={canvasRef}
           style={{

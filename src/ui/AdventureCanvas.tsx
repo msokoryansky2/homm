@@ -1271,25 +1271,142 @@ export const AdventureCanvas: React.FC<AdventureCanvasProps> = ({
         const color = step.dayIndex === 0 ? '#4ade80' : step.dayIndex === 1 ? '#facc15' : '#f87171';
 
         if (isLast) {
-          // Glowing destination reticle
-          ctx.strokeStyle = '#140c06';
-          ctx.lineWidth = 5;
-          ctx.beginPath();
-          ctx.arc(px, py, tileSize * 0.3, 0, Math.PI * 2);
-          ctx.stroke();
+          const destTile = state.tiles[step.y * state.width + step.x];
+          const destObj = destTile?.objectId
+            ? state.objects.find((o) => o.id === destTile.objectId && !o.consumed)
+            : null;
+          const isCombatDest = Boolean(
+            state.heroes.some((h) => h.x === step.x && h.y === step.y && h.ownerId !== human.id) ||
+              state.towns.some((t) => t.x === step.x && t.y === step.y && t.ownerId !== human.id) ||
+              (destObj &&
+                (destObj.type === 'monster' ||
+                  destObj.type === 'vault' ||
+                  (destObj.type === 'external_dwelling' &&
+                    destObj.ownerId !== human.id &&
+                    Boolean(destObj.monsterStack))))
+          );
 
-          ctx.strokeStyle = color;
-          ctx.lineWidth = 2.8;
-          ctx.beginPath();
-          ctx.arc(px, py, tileSize * 0.3, 0, Math.PI * 2);
-          ctx.stroke();
+          if (isCombatDest) {
+            // Classic HOMM Crossed Swords combat destination emblem!
+            const r = tileSize * 0.34;
+            ctx.save();
+            ctx.translate(px, py);
 
-          ctx.beginPath();
-          ctx.moveTo(px - 7, py - 7);
-          ctx.lineTo(px + 7, py + 7);
-          ctx.moveTo(px + 7, py - 7);
-          ctx.lineTo(px - 7, py + 7);
-          ctx.stroke();
+            // Subtle dark crimson backing disc + day-tier outer ring
+            ctx.fillStyle = 'rgba(26, 8, 6, 0.78)';
+            ctx.beginPath();
+            ctx.arc(0, 0, r * 1.05, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.strokeStyle = '#140c06';
+            ctx.lineWidth = 4.5;
+            ctx.beginPath();
+            ctx.arc(0, 0, r * 1.05, 0, Math.PI * 2);
+            ctx.stroke();
+
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 2.4;
+            ctx.beginPath();
+            ctx.arc(0, 0, r * 1.05, 0, Math.PI * 2);
+            ctx.stroke();
+
+            // Draw two gleaming crossed steel blades with golden crossguards & pommels
+            const drawSword = (rot: number) => {
+              ctx.save();
+              ctx.rotate(rot);
+              const bladeTop = -r * 0.88;
+              const guardY = r * 0.34;
+              const pommelY = r * 0.78;
+              const bw = Math.max(2.1, r * 0.14);
+
+              // Blade outline + bright steel fill
+              ctx.beginPath();
+              ctx.moveTo(0, bladeTop);
+              ctx.lineTo(bw, bladeTop + r * 0.24);
+              ctx.lineTo(bw * 0.85, guardY);
+              ctx.lineTo(-bw * 0.85, guardY);
+              ctx.lineTo(-bw, bladeTop + r * 0.24);
+              ctx.closePath();
+              ctx.fillStyle = '#f1f5f9';
+              ctx.strokeStyle = '#0f0906';
+              ctx.lineWidth = 2.2;
+              ctx.lineJoin = 'round';
+              ctx.stroke();
+              ctx.fill();
+
+              // Center blade highlight spine
+              ctx.strokeStyle = '#94a3b8';
+              ctx.lineWidth = 0.9;
+              ctx.beginPath();
+              ctx.moveTo(0, bladeTop + r * 0.2);
+              ctx.lineTo(0, guardY - 1);
+              ctx.stroke();
+
+              // Leather grip
+              ctx.strokeStyle = '#0f0906';
+              ctx.lineWidth = bw * 2.1;
+              ctx.beginPath();
+              ctx.moveTo(0, guardY);
+              ctx.lineTo(0, pommelY);
+              ctx.stroke();
+              ctx.strokeStyle = '#92400e';
+              ctx.lineWidth = bw * 1.1;
+              ctx.beginPath();
+              ctx.moveTo(0, guardY);
+              ctx.lineTo(0, pommelY);
+              ctx.stroke();
+
+              // Golden crossguard
+              const gw = r * 0.38;
+              ctx.strokeStyle = '#0f0906';
+              ctx.lineWidth = Math.max(3.6, r * 0.22);
+              ctx.lineCap = 'round';
+              ctx.beginPath();
+              ctx.moveTo(-gw, guardY);
+              ctx.lineTo(gw, guardY);
+              ctx.stroke();
+              ctx.strokeStyle = '#facc15';
+              ctx.lineWidth = Math.max(2.1, r * 0.13);
+              ctx.beginPath();
+              ctx.moveTo(-gw, guardY);
+              ctx.lineTo(gw, guardY);
+              ctx.stroke();
+
+              // Golden pommel
+              ctx.fillStyle = '#facc15';
+              ctx.strokeStyle = '#0f0906';
+              ctx.lineWidth = 1.4;
+              ctx.beginPath();
+              ctx.arc(0, pommelY, Math.max(2, r * 0.13), 0, Math.PI * 2);
+              ctx.fill();
+              ctx.stroke();
+              ctx.restore();
+            };
+
+            drawSword(-Math.PI / 4);
+            drawSword(Math.PI / 4);
+            ctx.restore();
+          } else {
+            // Glowing destination reticle for standard movement
+            ctx.strokeStyle = '#140c06';
+            ctx.lineWidth = 5;
+            ctx.beginPath();
+            ctx.arc(px, py, tileSize * 0.3, 0, Math.PI * 2);
+            ctx.stroke();
+
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 2.8;
+            ctx.beginPath();
+            ctx.arc(px, py, tileSize * 0.3, 0, Math.PI * 2);
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.moveTo(px - 7, py - 7);
+            ctx.lineTo(px + 7, py + 7);
+            ctx.moveTo(px + 7, py - 7);
+            ctx.lineTo(px - 7, py + 7);
+            ctx.stroke();
+          }
 
           // Multi-day journey badge whenever destination cannot be reached today
           if (step.dayIndex >= 1) {
