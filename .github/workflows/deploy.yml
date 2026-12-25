@@ -2,7 +2,7 @@ name: Deploy Hires Of Medium Might to GitHub Pages
 
 on:
   push:
-    branches: [main, mobile]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -20,67 +20,21 @@ jobs:
     outputs:
       release_tag: ${{ steps.version.outputs.tag }}
     steps:
-      - name: Checkout main branch
-        uses: actions/checkout@v7
-        with:
-          ref: main
-          fetch-depth: 0
-          path: main-src
-
-      - name: Checkout mobile branch (if present)
-        id: checkout_mobile
-        continue-on-error: true
-        uses: actions/checkout@v7
-        with:
-          ref: mobile
-          path: mobile-src
-
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: main-src/package-lock.json
-
       - name: Generate CalVer release tag
         id: version
         run: echo "tag=v$(date -u +%Y.%m.%d-%H%M%S)" >> "$GITHUB_OUTPUT"
-
-      - name: Build main -> /
-        working-directory: main-src
+      - run: npm ci
+      - run: npm run build
         env:
-          TRIGGER_REF: ${{ github.ref }}
-          NEW_TAG: ${{ steps.version.outputs.tag }}
-        run: |
-          if [ "$TRIGGER_REF" = "refs/heads/main" ]; then
-            MAIN_VER="$NEW_TAG"
-          else
-            MAIN_VER="$(git describe --tags --abbrev=0 2>/dev/null || git rev-parse --short HEAD)"
-          fi
-          npm ci
-          VITE_APP_VERSION="$MAIN_VER" npm run build
-          mkdir -p ../_site
-          cp -r dist/. ../_site/
-
-      - name: Build mobile -> /mobile/
-        if: steps.checkout_mobile.outcome == 'success'
-        working-directory: mobile-src
-        env:
-          TRIGGER_REF: ${{ github.ref }}
-          NEW_TAG: ${{ steps.version.outputs.tag }}
-        run: |
-          if [ "$TRIGGER_REF" = "refs/heads/mobile" ]; then
-            MOBILE_VER="mobile-${NEW_TAG}"
-          else
-            MOBILE_VER="mobile-$(git rev-parse --short HEAD)"
-          fi
-          npm ci
-          VITE_APP_VERSION="$MOBILE_VER" npm run build
-          mkdir -p ../_site/mobile
-          cp -r dist/. ../_site/mobile/
-
+          VITE_APP_VERSION: ${{ steps.version.outputs.tag }}
       - uses: actions/upload-pages-artifact@v5
         with:
-          path: _site
+          path: dist
 
   deploy:
     environment:
@@ -91,8 +45,7 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v5
-      - name: Create Git tag & GitHub Release (main only)
-        if: github.ref == 'refs/heads/main'
+      - name: Create Git tag & GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_TAG: ${{ needs.build.outputs.release_tag }}
