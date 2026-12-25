@@ -964,6 +964,18 @@ body,
   pointer-events: none;
 }
 
+.mobile-badge-dot-green {
+  background: #4ade80;
+  border: 1px solid rgba(5, 46, 22, 0.72);
+  box-shadow: 0 0 7px rgba(74, 222, 128, 0.95), 0 0 2px rgba(220, 252, 231, 0.9);
+}
+
+.mobile-badge-dot-red {
+  background: #f87171;
+  border: 1px solid rgba(69, 10, 10, 0.72);
+  box-shadow: 0 0 7px rgba(248, 113, 113, 0.95), 0 0 2px rgba(254, 226, 226, 0.9);
+}
+
 .mobile-drawer-backdrop {
   position: fixed;
   inset: 0;

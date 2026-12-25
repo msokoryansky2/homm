@@ -4,7 +4,7 @@ import { FACTIONS } from '../engine/data/factions';
 import { UNITS } from '../engine/data/units';
 import { getHeroEffectiveStats, getPlayerDailyIncome, RESOURCE_META, RESOURCE_TYPES } from '../engine/helpers';
 import { getDisplayMovement } from '../engine/pathfinding';
-import { isTownMaxedOut } from '../engine/town';
+import { getTownBuildDotStatus, isTownMaxedOut } from '../engine/town';
 import { GameState } from '../engine/types';
 import { DelayedTooltip, UnitTooltipContent } from './DelayedTooltip';
 import { MusicControl } from './MusicControl';
@@ -177,7 +177,13 @@ export const SidebarHUD: React.FC<SidebarHUDProps> = ({
   const myTowns = state.towns.filter((t) => t.ownerId === human.id);
   const selectedHero = myHeroes.find((h) => h.id === state.selectedHeroId) ?? myHeroes[0] ?? null;
   const eff = selectedHero ? getHeroEffectiveStats(selectedHero) : null;
-  const anyTownCanBuild = myTowns.some((t) => !t.builtToday && !isTownMaxedOut(t));
+  const townBuildDots = myTowns.map((t) => ({ town: t, dot: getTownBuildDotStatus(state, t) }));
+  // Combined build indicator across all owned towns: green if at least one can build, else red if any non-maxed town is blocked, else none
+  const combinedTownBuildDot: 'green' | 'red' | null = townBuildDots.some((x) => x.dot === 'green')
+    ? 'green'
+    : townBuildDots.some((x) => x.dot === 'red')
+      ? 'red'
+      : null;
   // Prefer an owned town visible in the current viewport (closest to viewport center); fall back to buildable/first town
   const visibleOwnedTowns = myTowns.filter(
     (t) =>
@@ -192,7 +198,10 @@ export const SidebarHUD: React.FC<SidebarHUDProps> = ({
             ? cur
             : best
         )
-      : myTowns.find((t) => !t.builtToday && !isTownMaxedOut(t)) ?? myTowns[0] ?? null;
+      : townBuildDots.find((x) => x.dot === 'green')?.town ??
+        townBuildDots.find((x) => x.dot === 'red')?.town ??
+        myTowns[0] ??
+        null;
 
   useEffect(() => {
     if (!isMobile && minimapOpen) setMinimapOpen(false);
@@ -871,7 +880,14 @@ export const SidebarHUD: React.FC<SidebarHUDProps> = ({
               style={{ width: 22, height: 22, objectFit: 'contain' }}
             />
             <span>Town</span>
-            {anyTownCanBuild && <span className="mobile-badge-dot" aria-hidden="true" />}
+            {combinedTownBuildDot && (
+              <span
+                className={`mobile-badge-dot ${
+                  combinedTownBuildDot === 'green' ? 'mobile-badge-dot-green' : 'mobile-badge-dot-red'
+                }`}
+                aria-hidden="true"
+              />
+            )}
           </button>
         )}
 

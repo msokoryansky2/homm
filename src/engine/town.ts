@@ -186,6 +186,24 @@ export function canBuildInTown(
   return { ok: true };
 }
 
+/**
+ * Returns the build-indicator dot state for a town:
+ * - 'green': town has its daily build slot and can currently construct at least one building or dwelling upgrade
+ * - 'red': town is not maxed and has its daily build slot, but cannot build anything right now (resources/prereqs)
+ * - null: town is maxed out OR has already built today
+ */
+export function getTownBuildDotStatus(state: GameState, town: Town): 'green' | 'red' | null {
+  if (isTownMaxedOut(town) || town.builtToday) return null;
+  const defs = getTownBuildings(town.faction);
+  for (const bId of Object.keys(defs) as BuildingId[]) {
+    if (canBuildInTown(state, town, bId).ok) return 'green';
+  }
+  for (const tier of [1, 2, 3, 4, 5, 6] as const) {
+    if (canUpgradeTownDwelling(state, town, tier).ok) return 'green';
+  }
+  return 'red';
+}
+
 export function buildInTown(state: GameState, townId: string, buildingId: BuildingId): boolean {
   const town = state.towns.find((t) => t.id === townId);
   if (!town) return false;

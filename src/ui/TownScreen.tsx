@@ -16,6 +16,7 @@ import {
   getPlayerMarketplaceCount,
   getStackUpgradeTargetInTown,
   getTownActiveUnitId,
+  getTownBuildDotStatus,
   getTownDwellingLevel,
   getTownGrowthMultiplier,
   isTownMaxedOut,
@@ -535,6 +536,7 @@ export const TownScreen: React.FC<TownScreenProps> = ({
         <div className="town-tab-bar">
           {(() => {
             const townMaxed = isTownMaxedOut(town);
+            const buildDot = getTownBuildDotStatus(state, town);
             const hasTavern = town.buildings.includes('tavern');
             const hasMarket = town.buildings.includes('marketplace');
             const hasMage = maxGuildLv > 0;
@@ -542,9 +544,14 @@ export const TownScreen: React.FC<TownScreenProps> = ({
               { id: 'recruit', label: 'Recruit', disabled: false, tip: null },
               {
                 id: 'build',
-                label: townMaxed ? 'Maxed' : `Build${town.builtToday ? '' : ' *'}`,
+                label: townMaxed ? 'Maxed' : 'Build',
                 disabled: false,
-                tip: null,
+                tip:
+                  buildDot === 'green'
+                    ? 'A building or upgrade is ready to construct today'
+                    : buildDot === 'red'
+                      ? 'Cannot build right now (insufficient resources or missing prerequisites)'
+                      : null,
               },
               ...(isMobile ? [{ id: 'army' as TownTab, label: 'Army', disabled: false, tip: null }] : []),
               {
@@ -573,13 +580,22 @@ export const TownScreen: React.FC<TownScreenProps> = ({
                   className={`hmm-btn hmm-btn-sm ${
                     tab === id ? 'hmm-btn-gold' : id === 'build' && townMaxed ? 'hmm-btn-green' : ''
                   }`}
-                  style={{ width: '100%', whiteSpace: 'nowrap' }}
+                  style={{ width: '100%', whiteSpace: 'nowrap', position: 'relative' }}
                   onClick={() => {
                     if (isMobile && panoramaExpanded) setPanoramaExpanded(false);
                     setTab(id);
                   }}
                 >
                   {label}
+                  {id === 'build' && buildDot && (
+                    <span
+                      className={`mobile-badge-dot ${
+                        buildDot === 'green' ? 'mobile-badge-dot-green' : 'mobile-badge-dot-red'
+                      }`}
+                      style={isMobile ? { top: 3, right: 3, width: 7, height: 7 } : undefined}
+                      aria-hidden="true"
+                    />
+                  )}
                 </button>
               </DelayedTooltip>
             ));
