@@ -685,6 +685,8 @@ export function App() {
         onTileDoubleClick={handleTileDoubleClick}
         onCameraChange={setCameraView}
         onOpenHeroModal={() => selectedHero && setOpenHeroModal(true)}
+        onOpenTown={(tid) => setOpenTownId(tid)}
+        onJumpCamera={jumpCamera}
         onSelectHero={(hid) => {
           setGame((g) => (g ? { ...g, selectedHeroId: hid } : g));
           const target = game.heroes.find((h) => h.id === hid);

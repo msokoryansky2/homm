@@ -218,7 +218,7 @@ body,
 .game-layout {
   display: grid;
   grid-template-rows: 56px 1fr;
-  grid-template-columns: 1fr 324px;
+  grid-template-columns: 1fr 236px;
   width: 100vw;
   height: 100vh;
   height: 100dvh;
@@ -382,8 +382,8 @@ body,
 .sidebar-hud {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 10px 12px;
+  gap: 8px;
+  padding: 10px 10px;
   background-color: #21160e;
   background-image:
     var(--grain-tex),

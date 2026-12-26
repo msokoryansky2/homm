@@ -1,12 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { BookOpen, Crown, Footprints, Home, Hourglass, Map as MapIcon, Save, Users } from 'lucide-react';
 import { FACTIONS } from '../engine/data/factions';
-import { UNITS } from '../engine/data/units';
-import { getHeroEffectiveStats, getPlayerDailyIncome, RESOURCE_META, RESOURCE_TYPES } from '../engine/helpers';
+import { getPlayerDailyIncome, RESOURCE_META, RESOURCE_TYPES } from '../engine/helpers';
 import { getDisplayMovement } from '../engine/pathfinding';
 import { getTownBuildDotStatus, isTownMaxedOut } from '../engine/town';
 import { GameState } from '../engine/types';
-import { DelayedTooltip, UnitTooltipContent } from './DelayedTooltip';
+import { DelayedTooltip } from './DelayedTooltip';
 import { MusicControl } from './MusicControl';
 import { PerfControl } from './PerfControl';
 import { useMobileLayout } from './useMobile';
@@ -178,8 +177,6 @@ export const SidebarHUD: React.FC<SidebarHUDProps> = ({
   const human = state.players.find((p) => !p.isAI) ?? state.players[0];
   const myHeroes = state.heroes.filter((h) => h.ownerId === human.id);
   const myTowns = state.towns.filter((t) => t.ownerId === human.id);
-  const selectedHero = myHeroes.find((h) => h.id === state.selectedHeroId) ?? myHeroes[0] ?? null;
-  const eff = selectedHero ? getHeroEffectiveStats(selectedHero) : null;
   const townBuildDots = myTowns.map((t) => ({ town: t, dot: getTownBuildDotStatus(state, t) }));
   // Combined build indicator across all owned towns: green if at least one can build, else red if any non-maxed town is blocked, else none
   const combinedTownBuildDot: 'green' | 'red' | null = townBuildDots.some((x) => x.dot === 'green')
@@ -570,8 +567,8 @@ export const SidebarHUD: React.FC<SidebarHUDProps> = ({
   if (!isMobile) {
     return (
       <aside className="sidebar-hud">
-        {/* Pinned Top: Minimap + Action Buttons + Selected Hero */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10, flexShrink: 0 }}>
+        {/* Pinned Top: Minimap + Compact Single-Row End / Move / Trade Buttons */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, flexShrink: 0 }}>
           {/* Minimap (click or drag to pan main map smoothly in sync!) */}
           <div style={{ display: 'flex', justifyContent: 'center' }}>
             <canvas
@@ -582,8 +579,8 @@ export const SidebarHUD: React.FC<SidebarHUDProps> = ({
               onPointerUp={handleDesktopMinimapPointerUp}
               onPointerCancel={handleDesktopMinimapPointerUp}
               style={{
-                width: 204,
-                height: 204,
+                width: 212,
+                height: 212,
                 display: 'block',
                 borderRadius: 4,
                 border: '2px solid #8c6724',
@@ -593,26 +590,28 @@ export const SidebarHUD: React.FC<SidebarHUDProps> = ({
             />
           </div>
 
-          {/* Action Buttons */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <button
-              className="hmm-btn hmm-btn-gold"
-              style={{ width: '100%', padding: '9px 14px', fontSize: 19 }}
-              disabled={isAITurn}
-              onClick={onEndTurn}
-            >
-              End Turn (E)
-            </button>
+          {/* Single Row: End / Move / Trade */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 5 }}>
+            <DelayedTooltip content="End Turn (E)">
+              <button
+                className="hmm-btn hmm-btn-gold hmm-btn-sm"
+                style={{ width: '100%', height: 34, padding: '0 4px', fontSize: 14, whiteSpace: 'nowrap' }}
+                disabled={isAITurn}
+                onClick={onEndTurn}
+              >
+                End
+              </button>
+            </DelayedTooltip>
             <DelayedTooltip
               content={hasPlannedPath ? 'Move selected hero along the planned path (M / Space)' : 'Click a destination tile on the map to plan a route'}
             >
               <button
-                className={`hmm-btn ${hasPlannedPath ? 'hmm-btn-green' : ''}`}
-                style={{ width: '100%', padding: '7px 12px', fontSize: 16 }}
+                className={`hmm-btn hmm-btn-sm ${hasPlannedPath ? 'hmm-btn-green' : ''}`}
+                style={{ width: '100%', height: 34, padding: '0 4px', fontSize: 14, whiteSpace: 'nowrap' }}
                 disabled={!hasPlannedPath || isAITurn}
                 onClick={onMovePlanned}
               >
-                Move Along Path (M)
+                Move
               </button>
             </DelayedTooltip>
             <DelayedTooltip
@@ -624,151 +623,22 @@ export const SidebarHUD: React.FC<SidebarHUDProps> = ({
             >
               <button
                 className={`hmm-btn hmm-btn-sm ${adjacentAllyHero ? 'hmm-btn-green' : ''}`}
-                style={{
-                  width: '100%',
-                  padding: '5px 8px',
-                  fontSize: 14,
-                  whiteSpace: 'nowrap',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                }}
+                style={{ width: '100%', height: 34, padding: '0 4px', fontSize: 14, whiteSpace: 'nowrap' }}
                 disabled={!adjacentAllyHero || !onOpenExchange || isAITurn}
                 onClick={() => {
                   if (!adjacentAllyHero) return;
                   onOpenExchange?.(adjacentAllyHero.id);
                 }}
               >
-                {adjacentAllyHero ? `Trade: ${adjacentAllyHero.name.split(' ')[0]}` : 'Trade Hero'}
+                Trade
               </button>
             </DelayedTooltip>
           </div>
-
-          <div className="sidebar-divider" />
-
-          {/* Selected Hero Section */}
-          {selectedHero && eff && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <DelayedTooltip content="Click to open Hero Sheet (Adventure Spells, Artifacts, Skills)">
-                <div
-                  onClick={onOpenHeroModal}
-                  style={{ display: 'flex', gap: 10, alignItems: 'center', cursor: 'pointer' }}
-                >
-                  <img
-                    src={selectedHero.portrait}
-                    alt={selectedHero.name}
-                    style={{
-                      width: 62,
-                      height: 62,
-                      borderRadius: 6,
-                      border: '2px solid #eab308',
-                      objectFit: 'cover',
-                    }}
-                  />
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div className="font-heading" style={{ fontSize: 18, color: '#fde047', fontWeight: 700 }}>
-                      {selectedHero.name}
-                    </div>
-                    <div style={{ fontSize: 14, color: '#d8c5a0' }}>
-                      Lv.{selectedHero.level} {selectedHero.title || FACTIONS[selectedHero.faction].name}
-                    </div>
-                    <div style={{ display: 'flex', gap: 8, fontSize: 14, marginTop: 2, color: '#f5ead6', whiteSpace: 'nowrap' }}>
-                      <span>Atk {eff.attack}</span>
-                      <span>Def {eff.defense}</span>
-                      <span>Pwr {eff.spellPower}</span>
-                      <span>Knw {eff.knowledge}</span>
-                      <span style={{ color: '#86efac', fontWeight: 600 }}>Spd {eff.maxMovement}</span>
-                    </div>
-                  </div>
-                </div>
-              </DelayedTooltip>
-
-              {/* Movement & Mana Bars */}
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, fontSize: 13 }}>
-                <DelayedTooltip
-                  content={
-                    <div>
-                      <div className="font-heading" style={{ color: '#fde047', fontSize: 16, fontWeight: 700 }}>
-                        Effective Speed: {eff.maxMovement} steps/day
-                      </div>
-                      <div style={{ marginTop: 4 }}>
-                        {eff.maxMovement} tiles on grass · {eff.maxMovement * 2} on roads
-                      </div>
-                      {eff.slowestUnitName && (
-                        <div style={{ marginTop: 4, color: '#93c5fd' }}>
-                          Slowest unit: <strong>{eff.slowestUnitName}</strong> (Speed {eff.slowestUnitSpeed})
-                        </div>
-                      )}
-                      {eff.bonusMove > 0 && (
-                        <div style={{ marginTop: 3, color: '#86efac' }}>Artifacts: +{eff.bonusMove}</div>
-                      )}
-                      {eff.logisticsPct > 0 && (
-                        <div style={{ marginTop: 3, color: '#86efac' }}>Logistics: +{eff.logisticsPct}%</div>
-                      )}
-                    </div>
-                  }
-                >
-                  <div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 3 }}>
-                      <span>Move</span>
-                      <strong>
-                        {getDisplayMovement(selectedHero.movement)}/{eff.maxMovement}
-                      </strong>
-                    </div>
-                    <div style={{ height: 7, background: '#111', borderRadius: 4, overflow: 'hidden' }}>
-                      <div
-                        style={{
-                          width: `${getDisplayMovement(selectedHero.movement) === 0 ? 0 : Math.min(100, (selectedHero.movement / eff.maxMovement) * 100)}%`,
-                          height: '100%',
-                          background: '#4ade80',
-                        }}
-                      />
-                    </div>
-                  </div>
-                </DelayedTooltip>
-                <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 3 }}>
-                    <span>Mana</span>
-                    <strong>
-                      {selectedHero.mana}/{eff.maxMana}
-                    </strong>
-                  </div>
-                  <div style={{ height: 7, background: '#111', borderRadius: 4, overflow: 'hidden' }}>
-                    <div
-                      style={{
-                        width: `${Math.min(100, (selectedHero.mana / eff.maxMana) * 100)}%`,
-                        height: '100%',
-                        background: '#38bdf8',
-                      }}
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {/* Hero Army Strip */}
-              <div className="army-strip">
-                {selectedHero.army.map((s, idx) => (
-                  <DelayedTooltip
-                    key={idx}
-                    content={s ? <UnitTooltipContent unitId={s.unitId} count={s.count} /> : null}
-                  >
-                    <div className="army-slot" onClick={onOpenHeroModal}>
-                      {s && (
-                        <>
-                          <img src={UNITS[s.unitId].sprite} alt={UNITS[s.unitId].name} />
-                          <span className="army-count-badge">{s.count}</span>
-                        </>
-                      )}
-                    </div>
-                  </DelayedTooltip>
-                ))}
-              </div>
-            </div>
-          )}
         </div>
 
         <div className="sidebar-divider" />
 
-        {/* Scrollable Middle: Heroes & Towns Quick Switchers */}
+        {/* Scrollable Heroes & Towns Quick Switchers */}
         <div
           className="custom-scroll"
           style={{
@@ -778,7 +648,7 @@ export const SidebarHUD: React.FC<SidebarHUDProps> = ({
             display: 'flex',
             flexDirection: 'column',
             gap: 5,
-            paddingRight: 4,
+            paddingRight: 2,
           }}
         >
           {myHeroes.map((h) => (
@@ -792,22 +662,34 @@ export const SidebarHUD: React.FC<SidebarHUDProps> = ({
               style={{
                 width: '100%',
                 justifyContent: 'flex-start',
-                padding: '5px 9px',
-                gap: 9,
+                padding: '4px 7px',
+                gap: 7,
                 textAlign: 'left',
               }}
             >
               <img
                 src={h.portrait}
                 alt={h.name}
-                style={{ width: 30, height: 30, borderRadius: 4, objectFit: 'cover', border: '1px solid #9a7420' }}
+                style={{ width: 26, height: 26, borderRadius: 4, objectFit: 'cover', border: '1px solid #9a7420', flexShrink: 0 }}
               />
-              <span style={{ flex: 1, fontSize: 15 }}>{h.name}</span>
+              <span
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  fontSize: 14,
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                }}
+              >
+                {h.name}
+              </span>
               <span
                 style={{
                   fontFamily: 'Crimson Pro, Georgia, serif',
-                  fontSize: 14,
+                  fontSize: 13,
                   fontWeight: 700,
+                  flexShrink: 0,
                   color: h.id === state.selectedHeroId ? '#1f1307' : '#86efac',
                 }}
               >
@@ -818,15 +700,18 @@ export const SidebarHUD: React.FC<SidebarHUDProps> = ({
 
           {myTowns.map((t) => {
             const maxed = isTownMaxedOut(t);
+            const dot = getTownBuildDotStatus(state, t);
             return (
               <DelayedTooltip
                 key={t.id}
                 content={
                   maxed
                     ? `${t.name}: Fully built (all buildings and upgrades complete)`
-                    : t.builtToday
-                      ? `${t.name}: Already constructed a building today`
-                      : `${t.name}: You can construct 1 building today`
+                    : dot === 'green'
+                      ? `${t.name}: A building or upgrade can be constructed today`
+                      : dot === 'red'
+                        ? `${t.name}: Cannot build right now (insufficient resources or prerequisites)`
+                        : `${t.name}: Already constructed a building today`
                 }
               >
                 <button
@@ -835,27 +720,65 @@ export const SidebarHUD: React.FC<SidebarHUDProps> = ({
                   style={{
                     width: '100%',
                     justifyContent: 'flex-start',
-                    padding: '5px 9px',
-                    gap: 9,
+                    padding: '4px 7px',
+                    gap: 7,
                     textAlign: 'left',
                   }}
                 >
                   <img
                     src={FACTIONS[t.faction].castleSprite}
                     alt={t.name}
-                    style={{ width: 30, height: 30, objectFit: 'contain' }}
+                    style={{ width: 26, height: 26, objectFit: 'contain', flexShrink: 0 }}
                   />
-                  <span style={{ flex: 1, fontSize: 15 }}>{t.name}</span>
                   <span
                     style={{
-                      fontFamily: 'Crimson Pro, Georgia, serif',
+                      flex: 1,
+                      minWidth: 0,
                       fontSize: 14,
-                      fontWeight: 600,
-                      color: maxed ? '#86efac' : t.builtToday ? '#94a3b8' : '#fde047',
+                      whiteSpace: 'nowrap',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
                     }}
                   >
-                    {maxed ? 'Maxed' : t.builtToday ? 'Built today' : 'Can build'}
+                    {t.name}
                   </span>
+                  {maxed ? (
+                    <span
+                      style={{
+                        fontFamily: 'Crimson Pro, Georgia, serif',
+                        fontSize: 12,
+                        fontWeight: 700,
+                        color: '#86efac',
+                        flexShrink: 0,
+                      }}
+                    >
+                      Maxed
+                    </span>
+                  ) : dot ? (
+                    <span
+                      className={dot === 'green' ? 'mobile-badge-dot-green' : 'mobile-badge-dot-red'}
+                      style={{
+                        width: 8,
+                        height: 8,
+                        borderRadius: '50%',
+                        flexShrink: 0,
+                        display: 'inline-block',
+                      }}
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <span
+                      style={{
+                        fontFamily: 'Crimson Pro, Georgia, serif',
+                        fontSize: 12,
+                        fontWeight: 600,
+                        color: '#94a3b8',
+                        flexShrink: 0,
+                      }}
+                    >
+                      Built
+                    </span>
+                  )}
                 </button>
               </DelayedTooltip>
             );

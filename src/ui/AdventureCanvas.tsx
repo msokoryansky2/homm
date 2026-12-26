@@ -4,6 +4,7 @@ import { FACTIONS } from '../engine/data/factions';
 import { UNITS } from '../engine/data/units';
 import { estimateArmyStrength, formatStackGroupPhrase, getHeroEffectiveStats } from '../engine/helpers';
 import { getDisplayMovement, PathStep } from '../engine/pathfinding';
+import { getFortLevel, getTownBuildDotStatus, isTownMaxedOut } from '../engine/town';
 import { GameState, Hero, MapObject, TerrainType } from '../engine/types';
 import { getCachedImage, getScaledSprite, subscribeImageLoads } from './imageCache';
 import { getMapAtlas } from './mapTextures';
@@ -35,6 +36,8 @@ interface AdventureCanvasProps {
   onCameraChange?: (view: { cx: number; cy: number; tilesW: number; tilesH: number }) => void;
   onOpenHeroModal?: () => void;
   onSelectHero?: (heroId: string) => void;
+  onOpenTown?: (townId: string) => void;
+  onJumpCamera?: (x: number, y: number) => void;
 }
 
 function objectSpritePath(obj: MapObject): string | null {
@@ -84,6 +87,8 @@ export const AdventureCanvas: React.FC<AdventureCanvasProps> = ({
   onCameraChange,
   onOpenHeroModal,
   onSelectHero,
+  onOpenTown,
+  onJumpCamera,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -97,6 +102,7 @@ export const AdventureCanvas: React.FC<AdventureCanvasProps> = ({
     typeof window !== 'undefined' && (window.innerWidth <= 900 || window.innerHeight <= 540) ? 44 : 58
   );
   const [hoverInfo, setHoverInfo] = useState<string>('');
+  const [selectedTownPillId, setSelectedTownPillId] = useState<string | null>(null);
   const animPhaseRef = useRef(0);
   const drawScheduledRef = useRef(false);
   const drawMapRef = useRef<() => void>(() => {});
@@ -2001,26 +2007,41 @@ export const AdventureCanvas: React.FC<AdventureCanvasProps> = ({
 
   const zoomPct = Math.round((tileSize / defaultTileSize) * 100);
   const humanPlayer = state.players.find((p) => !p.isAI) ?? state.players[0];
-  const mobileMyHeroes = isMobile ? state.heroes.filter((h) => h.ownerId === humanPlayer.id) : [];
-  const mobileSelectedHero = isMobile
-    ? mobileMyHeroes.find((h) => h.id === state.selectedHeroId) ?? mobileMyHeroes[0] ?? null
-    : null;
-  const mobileHeroIdx = mobileSelectedHero
-    ? mobileMyHeroes.findIndex((h) => h.id === mobileSelectedHero.id)
-    : -1;
-  const canCycleMobileHero = isMobile && mobileMyHeroes.length > 1 && mobileHeroIdx >= 0 && Boolean(onSelectHero);
-  const cycleMobileHero = (delta: number) => {
-    if (!canCycleMobileHero || !onSelectHero) return;
-    const nextIdx = (mobileHeroIdx + delta + mobileMyHeroes.length) % mobileMyHeroes.length;
-    onSelectHero(mobileMyHeroes[nextIdx].id);
+  const myHeroes = state.heroes.filter((h) => h.ownerId === humanPlayer.id);
+  const selectedHero = myHeroes.find((h) => h.id === state.selectedHeroId) ?? myHeroes[0] ?? null;
+  const heroIdx = selectedHero ? myHeroes.findIndex((h) => h.id === selectedHero.id) : -1;
+  const canCycleHero = myHeroes.length > 1 && heroIdx >= 0 && Boolean(onSelectHero);
+  const cycleHero = (delta: number) => {
+    if (!canCycleHero || !onSelectHero) return;
+    const nextIdx = (heroIdx + delta + myHeroes.length) % myHeroes.length;
+    onSelectHero(myHeroes[nextIdx].id);
   };
   const heroPillSwipe = useHorizontalSwipe({
-    enabled: canCycleMobileHero,
+    enabled: canCycleHero,
     stopPropagation: true,
-    onSwipeLeft: () => cycleMobileHero(1),
-    onSwipeRight: () => cycleMobileHero(-1),
+    onSwipeLeft: () => cycleHero(1),
+    onSwipeRight: () => cycleHero(-1),
   });
-  const mobileHeroEff = mobileSelectedHero ? getHeroEffectiveStats(mobileSelectedHero) : null;
+  const selectedHeroEff = selectedHero ? getHeroEffectiveStats(selectedHero) : null;
+
+  const myTowns = state.towns.filter((t) => t.ownerId === humanPlayer.id);
+  const selectedTown = myTowns.find((t) => t.id === selectedTownPillId) ?? myTowns[0] ?? null;
+  const townIdx = selectedTown ? myTowns.findIndex((t) => t.id === selectedTown.id) : -1;
+  const canCycleTown = myTowns.length > 1 && townIdx >= 0;
+  const cycleTown = (delta: number) => {
+    if (!canCycleTown) return;
+    const nextTown = myTowns[(townIdx + delta + myTowns.length) % myTowns.length];
+    setSelectedTownPillId(nextTown.id);
+    onJumpCamera?.(nextTown.x, nextTown.y);
+  };
+  const townPillSwipe = useHorizontalSwipe({
+    enabled: !isMobile && canCycleTown,
+    stopPropagation: true,
+    onSwipeLeft: () => cycleTown(1),
+    onSwipeRight: () => cycleTown(-1),
+  });
+
+  const pillWidth = isMobile ? 'min(220px, calc(100vw - 148px))' : 244;
 
   return (
     <div ref={containerRef} className="map-viewport">
@@ -2047,165 +2068,420 @@ export const AdventureCanvas: React.FC<AdventureCanvasProps> = ({
         onTouchCancel={handleTouchEnd}
       />
 
-      {/* Mobile Selected Hero Pill — fixed width, upper-left of map (never overlaps Zoom), all 7 creature slots scaled to fill width */}
-      {isMobile && mobileSelectedHero && mobileHeroEff && onOpenHeroModal && (
-        <div
-          className="hmm-panel"
-          onClick={(e) => {
-            e.stopPropagation();
-            if (heroPillSwipe.consumeSwiped()) return;
-            onOpenHeroModal();
-          }}
-          onMouseDown={(e) => e.stopPropagation()}
-          {...heroPillSwipe.handlers}
-          role="button"
-          aria-label={`Open ${mobileSelectedHero.name}${canCycleMobileHero ? ' (swipe left or right to switch hero)' : ''}`}
-          style={{
-            position: 'absolute',
-            top: 8,
-            left: 8,
-            width: 'min(220px, calc(100vw - 148px))',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 4,
-            padding: '5px 6px',
-            zIndex: 12,
-            cursor: 'pointer',
-            touchAction: 'none',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 7, minWidth: 0 }}>
-            <img
-              src={mobileSelectedHero.portrait}
-              alt={mobileSelectedHero.name}
-              style={{
-                width: 34,
-                height: 34,
-                borderRadius: 4,
-                border: '1.5px solid #eab308',
-                objectFit: 'cover',
-                flexShrink: 0,
-                display: 'block',
-              }}
-            />
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0, flex: '1 1 auto' }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, minWidth: 0 }}>
-                <div
-                  className="font-heading"
-                  style={{
-                    fontSize: 12,
-                    color: '#fde047',
-                    fontWeight: 700,
-                    lineHeight: 1.1,
-                    whiteSpace: 'nowrap',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                  }}
-                >
-                  {mobileSelectedHero.name}
-                </div>
-                {canCycleMobileHero && (
-                  <span
+      {/* Upper-Left Floating Stack: Shared Hero Pill (mobile + desktop) + Town Pill (desktop) */}
+      <div
+        style={{
+          position: 'absolute',
+          top: 8,
+          left: 8,
+          width: pillWidth,
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 6,
+          zIndex: 12,
+          pointerEvents: 'none',
+        }}
+      >
+        {/* Shared Selected Hero Pill — fixed width, swipeable via touch or mouse, stacked Move/Mana bars + key stats + all 7 creature slots */}
+        {selectedHero && selectedHeroEff && onOpenHeroModal && (
+          <div
+            className="hmm-panel"
+            onClick={(e) => {
+              e.stopPropagation();
+              if (heroPillSwipe.consumeSwiped()) return;
+              onOpenHeroModal();
+            }}
+            onMouseDown={(e) => e.stopPropagation()}
+            {...heroPillSwipe.handlers}
+            role="button"
+            aria-label={`Open ${selectedHero.name}${canCycleHero ? ' (swipe left or right to switch hero)' : ''}`}
+            style={{
+              width: '100%',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 4,
+              padding: '5px 6px',
+              cursor: 'pointer',
+              touchAction: 'none',
+              pointerEvents: 'auto',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+              <img
+                src={selectedHero.portrait}
+                alt={selectedHero.name}
+                draggable={false}
+                style={{
+                  width: 36,
+                  height: 36,
+                  borderRadius: 4,
+                  border: '1.5px solid #eab308',
+                  objectFit: 'cover',
+                  flexShrink: 0,
+                  display: 'block',
+                }}
+              />
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0, flex: '1 1 auto' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 5, minWidth: 0 }}>
+                  <div
                     className="font-heading"
                     style={{
-                      fontSize: 10,
-                      color: '#cbb793',
+                      fontSize: isMobile ? 11.5 : 12.5,
+                      color: '#fde047',
                       fontWeight: 700,
-                      lineHeight: 1,
-                      flexShrink: 0,
+                      lineHeight: 1.1,
+                      whiteSpace: 'nowrap',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
                     }}
                   >
-                    {mobileHeroIdx + 1}/{mobileMyHeroes.length}
-                  </span>
-                )}
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 4 }}>
-                <div style={{ height: 5, background: '#111', borderRadius: 3, overflow: 'hidden' }}>
-                  <div
-                    style={{
-                      width: `${
-                        getDisplayMovement(mobileSelectedHero.movement) === 0
-                          ? 0
-                          : Math.min(100, (mobileSelectedHero.movement / mobileHeroEff.maxMovement) * 100)
-                      }%`,
-                      height: '100%',
-                      background: '#4ade80',
-                    }}
-                  />
+                    {selectedHero.name}
+                  </div>
+                  {canCycleHero && (
+                    <span
+                      className="font-heading"
+                      style={{
+                        fontSize: 10,
+                        color: '#cbb793',
+                        fontWeight: 700,
+                        lineHeight: 1,
+                        flexShrink: 0,
+                      }}
+                    >
+                      {heroIdx + 1}/{myHeroes.length}
+                    </span>
+                  )}
                 </div>
-                <div style={{ height: 5, background: '#111', borderRadius: 3, overflow: 'hidden' }}>
+
+                {/* Stacked Green Move & Blue Mana Bars on Left + Key Primary Stats on Right */}
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
                   <div
                     style={{
-                      width: `${Math.min(100, (mobileSelectedHero.mana / mobileHeroEff.maxMana) * 100)}%`,
-                      height: '100%',
-                      background: '#38bdf8',
+                      width: isMobile ? 46 : 56,
+                      flexShrink: 0,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 3,
                     }}
-                  />
+                    title={`Move ${getDisplayMovement(selectedHero.movement)}/${selectedHeroEff.maxMovement} · Mana ${selectedHero.mana}/${selectedHeroEff.maxMana}`}
+                  >
+                    <div style={{ height: 5, background: '#111', borderRadius: 3, overflow: 'hidden' }}>
+                      <div
+                        style={{
+                          width: `${
+                            getDisplayMovement(selectedHero.movement) === 0
+                              ? 0
+                              : Math.min(100, (selectedHero.movement / selectedHeroEff.maxMovement) * 100)
+                          }%`,
+                          height: '100%',
+                          background: '#4ade80',
+                        }}
+                      />
+                    </div>
+                    <div style={{ height: 5, background: '#111', borderRadius: 3, overflow: 'hidden' }}>
+                      <div
+                        style={{
+                          width: `${Math.min(100, (selectedHero.mana / selectedHeroEff.maxMana) * 100)}%`,
+                          height: '100%',
+                          background: '#38bdf8',
+                        }}
+                      />
+                    </div>
+                  </div>
+
+                  <div
+                    style={{
+                      flex: '1 1 auto',
+                      minWidth: 0,
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
+                      gap: 2,
+                      textAlign: 'center',
+                      lineHeight: 1,
+                    }}
+                  >
+                    {(
+                      [
+                        ['ATK', selectedHeroEff.attack, '#fca5a5'],
+                        ['DEF', selectedHeroEff.defense, '#93c5fd'],
+                        ['PWR', selectedHeroEff.spellPower, '#d8b4fe'],
+                        ['KNW', selectedHeroEff.knowledge, '#67e8f9'],
+                      ] as const
+                    ).map(([lbl, val, col]) => (
+                      <div key={lbl} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1 }}>
+                        <span style={{ fontSize: 7.5, color: '#bfa982', fontWeight: 700, letterSpacing: '0.02em' }}>
+                          {lbl}
+                        </span>
+                        <span style={{ fontSize: 11, color: col, fontWeight: 700 }}>{val}</span>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               </div>
             </div>
-          </div>
 
-          {/* All 7 creature slots always visible across full pill width, icons scaled cleanly */}
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(7, minmax(0, 1fr))',
-              gap: 2,
-              width: '100%',
-            }}
-          >
-            {mobileSelectedHero.army.map((s, idx) => (
-              <div
-                key={idx}
-                style={{
-                  position: 'relative',
-                  aspectRatio: '1 / 1',
-                  borderRadius: 3,
-                  background:
-                    s && s.count > 0
-                      ? 'radial-gradient(circle, #2b1f15 0%, #140d09 100%)'
-                      : 'rgba(14, 9, 5, 0.45)',
-                  border:
-                    s && s.count > 0
-                      ? '1px solid rgba(181, 137, 50, 0.72)'
-                      : '1px solid rgba(120, 88, 34, 0.28)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  overflow: 'hidden',
-                }}
-              >
-                {s && s.count > 0 && (
-                  <>
-                    <img
-                      src={UNITS[s.unitId].sprite}
-                      alt={UNITS[s.unitId].name}
-                      style={{ width: '86%', height: '86%', objectFit: 'contain', display: 'block' }}
-                    />
-                    <span
+            {/* All 7 creature slots always visible across full pill width, icons scaled cleanly */}
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(7, minmax(0, 1fr))',
+                gap: 2,
+                width: '100%',
+              }}
+            >
+              {selectedHero.army.map((s, idx) => (
+                <div
+                  key={idx}
+                  style={{
+                    position: 'relative',
+                    aspectRatio: '1 / 1',
+                    borderRadius: 3,
+                    background:
+                      s && s.count > 0
+                        ? 'radial-gradient(circle, #2b1f15 0%, #140d09 100%)'
+                        : 'rgba(14, 9, 5, 0.45)',
+                    border:
+                      s && s.count > 0
+                        ? '1px solid rgba(181, 137, 50, 0.72)'
+                        : '1px solid rgba(120, 88, 34, 0.28)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    overflow: 'hidden',
+                  }}
+                >
+                  {s && s.count > 0 && (
+                    <>
+                      <img
+                        src={UNITS[s.unitId].sprite}
+                        alt={UNITS[s.unitId].name}
+                        draggable={false}
+                        style={{ width: '86%', height: '86%', objectFit: 'contain', display: 'block' }}
+                      />
+                      <span
+                        style={{
+                          position: 'absolute',
+                          right: 0,
+                          bottom: 0,
+                          background: 'rgba(13, 8, 4, 0.94)',
+                          borderTopLeftRadius: 2,
+                          color: '#fef3c7',
+                          fontSize: 8,
+                          fontWeight: 700,
+                          lineHeight: 1.05,
+                          padding: '0 2px',
+                        }}
+                      >
+                        {s.count}
+                      </span>
+                    </>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Desktop Town Pill — right below Hero Pill, identical width, mouse-swipeable across owned towns */}
+        {!isMobile && selectedTown && onOpenTown && (() => {
+          const fortLv = getFortLevel(selectedTown);
+          const fortLabel = fortLv === 3 ? 'Castle' : fortLv === 2 ? 'Citadel' : fortLv === 1 ? 'Fort' : 'Unwalled';
+          const dailyGold = selectedTown.buildings.includes('city_hall')
+            ? 2500
+            : selectedTown.buildings.includes('town_hall')
+              ? 1000
+              : 500;
+          const availUnitsCount = Object.values(selectedTown.availableUnits).reduce((a, b) => a + (b || 0), 0);
+          const townMaxed = isTownMaxedOut(selectedTown);
+          const townBuildDot = getTownBuildDotStatus(state, selectedTown);
+
+          return (
+            <div
+              className="hmm-panel"
+              onClick={(e) => {
+                e.stopPropagation();
+                if (townPillSwipe.consumeSwiped()) return;
+                onOpenTown(selectedTown.id);
+              }}
+              onMouseDown={(e) => e.stopPropagation()}
+              {...townPillSwipe.handlers}
+              role="button"
+              aria-label={`Open ${selectedTown.name}${canCycleTown ? ' (swipe left or right to switch town)' : ''}`}
+              style={{
+                position: 'relative',
+                width: '100%',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 4,
+                padding: '5px 6px',
+                cursor: 'pointer',
+                touchAction: 'none',
+                pointerEvents: 'auto',
+              }}
+            >
+              {townBuildDot && (
+                <span
+                  className={`mobile-badge-dot ${
+                    townBuildDot === 'green' ? 'mobile-badge-dot-green' : 'mobile-badge-dot-red'
+                  }`}
+                  style={{ top: 5, right: 5 }}
+                  aria-hidden="true"
+                />
+              )}
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+                <div
+                  style={{
+                    width: 36,
+                    height: 36,
+                    borderRadius: 4,
+                    border: '1.5px solid #b58932',
+                    background: 'radial-gradient(circle, #2b1f15 0%, #140d09 100%)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0,
+                  }}
+                >
+                  <img
+                    src={FACTIONS[selectedTown.faction].castleSprite}
+                    alt={selectedTown.name}
+                    draggable={false}
+                    style={{ width: 30, height: 30, objectFit: 'contain', display: 'block' }}
+                  />
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0, flex: '1 1 auto' }}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 5,
+                      minWidth: 0,
+                      paddingRight: townBuildDot ? 12 : 0,
+                    }}
+                  >
+                    <div
+                      className="font-heading"
                       style={{
-                        position: 'absolute',
-                        right: 0,
-                        bottom: 0,
-                        background: 'rgba(13, 8, 4, 0.94)',
-                        borderTopLeftRadius: 2,
-                        color: '#fef3c7',
-                        fontSize: 8,
+                        fontSize: 12.5,
+                        color: '#fde047',
                         fontWeight: 700,
-                        lineHeight: 1.05,
-                        padding: '0 2px',
+                        lineHeight: 1.1,
+                        whiteSpace: 'nowrap',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
                       }}
                     >
-                      {s.count}
+                      {selectedTown.name}
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
+                      {townMaxed && (
+                        <span style={{ fontSize: 9.5, color: '#86efac', fontWeight: 700, lineHeight: 1 }}>
+                          Maxed
+                        </span>
+                      )}
+                      {canCycleTown && (
+                        <span
+                          className="font-heading"
+                          style={{
+                            fontSize: 10,
+                            color: '#cbb793',
+                            fontWeight: 700,
+                            lineHeight: 1,
+                          }}
+                        >
+                          {townIdx + 1}/{myTowns.length}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Key Town Stats: Fortification · Daily Gold · Recruitable Units */}
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 4,
+                      fontSize: 11,
+                      lineHeight: 1.1,
+                      color: '#e5d4b3',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    <span style={{ color: '#cbd5e1', fontWeight: 600 }}>{fortLabel}</span>
+                    <span style={{ color: '#fde047', fontWeight: 700 }}>+{dailyGold.toLocaleString()}g</span>
+                    <span style={{ color: availUnitsCount > 0 ? '#86efac' : '#94a3b8', fontWeight: 600 }}>
+                      {availUnitsCount} avail
                     </span>
-                  </>
-                )}
+                  </div>
+                </div>
               </div>
-            ))}
-          </div>
-        </div>
-      )}
+
+              {/* 7-slot Garrison strip matching Hero Pill symmetry */}
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(7, minmax(0, 1fr))',
+                  gap: 2,
+                  width: '100%',
+                }}
+              >
+                {selectedTown.garrison.map((s, idx) => (
+                  <div
+                    key={idx}
+                    style={{
+                      position: 'relative',
+                      aspectRatio: '1 / 1',
+                      borderRadius: 3,
+                      background:
+                        s && s.count > 0
+                          ? 'radial-gradient(circle, #2b1f15 0%, #140d09 100%)'
+                          : 'rgba(14, 9, 5, 0.45)',
+                      border:
+                        s && s.count > 0
+                          ? '1px solid rgba(181, 137, 50, 0.72)'
+                          : '1px solid rgba(120, 88, 34, 0.28)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      overflow: 'hidden',
+                    }}
+                  >
+                    {s && s.count > 0 && (
+                      <>
+                        <img
+                          src={UNITS[s.unitId].sprite}
+                          alt={UNITS[s.unitId].name}
+                          draggable={false}
+                          style={{ width: '86%', height: '86%', objectFit: 'contain', display: 'block' }}
+                        />
+                        <span
+                          style={{
+                            position: 'absolute',
+                            right: 0,
+                            bottom: 0,
+                            background: 'rgba(13, 8, 4, 0.94)',
+                            borderTopLeftRadius: 2,
+                            color: '#fef3c7',
+                            fontSize: 8,
+                            fontWeight: 700,
+                            lineHeight: 1.05,
+                            padding: '0 2px',
+                          }}
+                        >
+                          {s.count}
+                        </span>
+                      </>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          );
+        })()}
+      </div>
 
       {/* Map Zoom Controls */}
       <div
