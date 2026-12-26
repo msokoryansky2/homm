@@ -960,22 +960,29 @@ export function App() {
           state={game}
           heroId={game.pendingDwelling.heroId}
           objectId={game.pendingDwelling.objectId}
-          onRecruit={(cnt) => {
-            const next = cloneState(game);
-            if (next.pendingDwelling) {
+          onRecruit={(cnt, closeAfter) => {
+            setGame((prev) => {
+              if (!prev?.pendingDwelling) return prev;
+              const next = cloneState(prev);
               recruitFromExternalDwelling(
                 next,
-                next.pendingDwelling.heroId,
-                next.pendingDwelling.objectId,
+                next.pendingDwelling!.heroId,
+                next.pendingDwelling!.objectId,
                 cnt
               );
-              setGame(next);
-            }
+              if (closeAfter) {
+                next.pendingDwelling = null;
+              }
+              return next;
+            });
           }}
           onClose={() => {
-            const next = cloneState(game);
-            next.pendingDwelling = null;
-            setGame(next);
+            setGame((prev) => {
+              if (!prev) return prev;
+              const next = cloneState(prev);
+              next.pendingDwelling = null;
+              return next;
+            });
           }}
         />
       )}

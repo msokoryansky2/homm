@@ -468,7 +468,7 @@ export const ExternalDwellingModal: React.FC<{
   state: GameState;
   heroId: string;
   objectId: string;
-  onRecruit: (count: number) => void;
+  onRecruit: (count: number, closeAfter?: boolean) => void;
   onClose: () => void;
 }> = ({ state, heroId, objectId, onRecruit, onClose }) => {
   const hero = state.heroes.find((h) => h.id === heroId);
@@ -534,10 +534,7 @@ export const ExternalDwellingModal: React.FC<{
             className="hmm-btn hmm-btn-gold"
             style={{ width: 140 }}
             disabled={maxBuy < 1}
-            onClick={() => {
-              onRecruit(maxBuy);
-              onClose();
-            }}
+            onClick={() => onRecruit(maxBuy, true)}
           >
             Hire Max ({maxBuy})
           </button>
