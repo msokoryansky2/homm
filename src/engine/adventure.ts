@@ -649,11 +649,13 @@ export function applyWeeklyRoamingArmyGrowth(state: GameState): number {
     const u = UNITS[obj.monsterStack.unitId];
     if (!u) continue;
 
-    // Difficulty-independent brisk weekly neutral growth (~35% compounding + 75% native dwelling growth, min +1/wk),
-    // so roaming armies surge rapidly across quantity brackets and remain formidable into the mid and late game!
-    const rawGain = obj.monsterStack.count * 0.35 + u.growth * 0.75;
-    const gain = Math.max(1, Math.round(rawGain));
-    const nextCount = Math.min(999, obj.monsterStack.count + gain);
+    // Classic HoMM-paced weekly neutral growth (~10% compounding for 10+ stacks,
+    // +1/wk for 5–9 stacks, and +1 every other week for tiny 1–4 elite stacks)
+    // so roaming armies grow steadily without ballooning into overpowered Diplomacy jackpots.
+    const count = obj.monsterStack.count;
+    const gain =
+      count >= 10 ? Math.round(count * 0.1) : count >= 5 ? 1 : state.week % 2 === 0 ? 1 : 0;
+    const nextCount = Math.min(999, count + gain);
     if (nextCount > obj.monsterStack.count) {
       obj.monsterStack.count = nextCount;
       grownCount++;

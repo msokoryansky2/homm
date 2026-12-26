@@ -934,6 +934,7 @@ export function checkCombatFinished(state: GameState, combat: CombatState): bool
   const attackerLosses: Array<{ unitId: string; lost: number }> = [];
   const defenderLosses: Array<{ unitId: string; lost: number }> = [];
   let xpGained = 0;
+  let livingSlainCount = 0;
   let livingSlainHp = 0;
 
   for (const s of combat.stacks) {
@@ -946,6 +947,7 @@ export function checkCombatFinished(state: GameState, combat: CombatState): bool
         defenderLosses.push({ unitId: s.unitId, lost });
         xpGained += lost * u.hp;
         if (!u.traits.includes('undead')) {
+          livingSlainCount += lost;
           livingSlainHp += lost * u.hp;
         }
       }
@@ -953,14 +955,18 @@ export function checkCombatFinished(state: GameState, combat: CombatState): bool
   }
 
   // Necromancy raises Skeletons after winning!
+  // Capped by BOTH fallen living creature count * pct (so high-HP enemies never raise >100% of their count)
+  // AND total HP ratio (for tiny low-HP creatures weaker than a Skeleton).
   let skeletonsRaised = 0;
   if (winner === 'attacker') {
     const hero = state.heroes.find((h) => h.id === combat.context.attackerHeroId);
     const necroLv = hero?.skills.necromancy ?? 0;
     const specNecro = hero ? getHeroSpecialty(hero.templateId)?.necromancyPctBonus ?? 0 : 0;
-    if ((necroLv > 0 || specNecro > 0) && livingSlainHp > 0) {
+    if ((necroLv > 0 || specNecro > 0) && livingSlainCount > 0) {
       const pct = [0, 0.15, 0.25, 0.35][necroLv] + specNecro;
-      skeletonsRaised = Math.max(1, Math.floor((livingSlainHp * pct) / UNITS.skeleton.hp));
+      const byCount = Math.floor(livingSlainCount * pct);
+      const byHp = Math.floor((livingSlainHp * pct) / UNITS.skeleton.hp);
+      skeletonsRaised = Math.max(1, Math.min(byCount, byHp));
     }
     if (combat.context.defenderHeroId) xpGained += 500;
   }
@@ -1985,8 +1991,7 @@ export function applyCombatOutcomeToGame(state: GameState, combat: CombatState):
     attackerHero.army = surviving;
 
     // Necromancy skeletons
-    if (res.skeletonsRaised > 0) {
-      addUnitToArmy(attackerHero.army, 'skeleton', res.skeletonsRaised);
+    if (res.skeletonsRaised > 0 && addUnitToArmy(attackerHero.army, 'skeleton', res.skeletonsRaised)) {
       addLog(state, `☠️ Necromancy raised ${res.skeletonsRaised} Skeletons for ${attackerHero.name}!`, 'combat');
     }
 
