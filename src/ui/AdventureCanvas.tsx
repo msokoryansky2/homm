@@ -339,8 +339,10 @@ export const AdventureCanvas: React.FC<AdventureCanvasProps> = ({
     camRef.current.x = Math.max(0, Math.min(state.width - 1, camRef.current.x));
     camRef.current.y = Math.max(0, Math.min(state.height - 1, camRef.current.y));
 
-    const offsetX = w / 2 - (camRef.current.x + 0.5) * tileSize;
-    const offsetY = h / 2 - (camRef.current.y + 0.5) * tileSize;
+    const offsetPxX = Math.round((w / 2 - (camRef.current.x + 0.5) * tileSize) * dpr);
+    const offsetPxY = Math.round((h / 2 - (camRef.current.y + 0.5) * tileSize) * dpr);
+    const offsetX = offsetPxX / dpr;
+    const offsetY = offsetPxY / dpr;
 
     const last = lastCamReportedRef.current;
     const camMoved =
@@ -455,17 +457,17 @@ export const AdventureCanvas: React.FC<AdventureCanvasProps> = ({
       const y0 = chunkY * CHUNK_TILES;
       const x1 = Math.min(state.width - 1, x0 + CHUNK_TILES - 1);
       const y1 = Math.min(state.height - 1, y0 + CHUNK_TILES - 1);
-      const cols = x1 - x0 + 1;
-      const rows = y1 - y0 + 1;
-      const chunkW = cols * tileSize;
-      const chunkH = rows * tileSize;
+      const px0 = Math.round(x0 * tileSize * dpr);
+      const py0 = Math.round(y0 * tileSize * dpr);
+      const px1 = Math.round((x1 + 1) * tileSize * dpr);
+      const py1 = Math.round((y1 + 1) * tileSize * dpr);
 
       const off = document.createElement('canvas');
-      off.width = Math.max(1, Math.ceil(chunkW * dpr));
-      off.height = Math.max(1, Math.ceil(chunkH * dpr));
+      off.width = Math.max(1, px1 - px0);
+      off.height = Math.max(1, py1 - py0);
       const cctx = off.getContext('2d');
       if (!cctx) return off;
-      cctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      cctx.setTransform(dpr, 0, 0, dpr, x0 * tileSize * dpr - px0, y0 * tileSize * dpr - py0);
 
       const bufSz = Math.max(32, Math.ceil(tileSize));
       if (!featherCanvasRef.current) {
@@ -478,13 +480,13 @@ export const AdventureCanvas: React.FC<AdventureCanvasProps> = ({
       }
       const fctx = featherCanvas.getContext('2d');
 
-      // Pass 1a: Base continuous Nano Banana biome ground
+      // Pass 1a: Base continuous Nano Banana biome ground (slight +1.2 overlap guarantees 100% opaque chunk borders)
       for (let y = y0; y <= y1; y++) {
         for (let x = x0; x <= x1; x++) {
           const px = (x - x0) * tileSize;
           const py = (y - y0) * tileSize;
           const groundBiome = getGroundBiome(x, y);
-          drawContinuousTerrainOn(cctx, groundBiome, x, y, px, py, tileSize + 0.9, tileSize + 0.9);
+          drawContinuousTerrainOn(cctx, groundBiome, x, y, px, py, tileSize + 1.2, tileSize + 1.2);
         }
       }
 
@@ -886,6 +888,8 @@ export const AdventureCanvas: React.FC<AdventureCanvasProps> = ({
     const startChunkY = Math.floor(startRow / CHUNK_TILES);
     const endChunkY = Math.floor(endRow / CHUNK_TILES);
 
+    // Blit terrain chunks 1:1 on exact integer device pixels (zero sub-pixel seam lines at any DPR or pan!)
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
     for (let cy = startChunkY; cy <= endChunkY; cy++) {
       for (let cx = startChunkX; cx <= endChunkX; cx++) {
         const x0 = cx * CHUNK_TILES;
@@ -916,17 +920,12 @@ export const AdventureCanvas: React.FC<AdventureCanvasProps> = ({
           }
           terrainChunkCacheRef.current.set(key, chunkCanvas);
         }
-        const chunkDrawW = (x1 - x0 + 1) * tileSize;
-        const chunkDrawH = (y1 - y0 + 1) * tileSize;
-        ctx.drawImage(
-          chunkCanvas,
-          offsetX + x0 * tileSize,
-          offsetY + y0 * tileSize,
-          chunkDrawW,
-          chunkDrawH
-        );
+        const px0 = Math.round(x0 * tileSize * dpr);
+        const py0 = Math.round(y0 * tileSize * dpr);
+        ctx.drawImage(chunkCanvas, offsetPxX + px0, offsetPxY + py0);
       }
     }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     // ================= PASS 3: 2.5D DEPTH-SORTED WORLD (ROW BY ROW!) =================
     // Drawing mountains, trees, objects, castles, and heroes row-by-row gives genuine 2.5D overlap!
@@ -1619,16 +1618,19 @@ export const AdventureCanvas: React.FC<AdventureCanvasProps> = ({
     }
 
     // ================= PASS 5: CACHED SOFT FEATHERED SHROUD / FOG OF WAR =================
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
     for (let cy = startChunkY; cy <= endChunkY; cy++) {
       for (let cx = startChunkX; cx <= endChunkX; cx++) {
         const x0 = cx * CHUNK_TILES;
         const y0 = cy * CHUNK_TILES;
         const x1 = Math.min(state.width - 1, x0 + CHUNK_TILES - 1);
         const y1 = Math.min(state.height - 1, y0 + CHUNK_TILES - 1);
-        const cols = x1 - x0 + 1;
-        const rows = y1 - y0 + 1;
-        const chunkDrawW = cols * tileSize;
-        const chunkDrawH = rows * tileSize;
+        const px0 = Math.round(x0 * tileSize * dpr);
+        const py0 = Math.round(y0 * tileSize * dpr);
+        const px1 = Math.round((x1 + 1) * tileSize * dpr);
+        const py1 = Math.round((y1 + 1) * tileSize * dpr);
+        const offW = Math.max(1, px1 - px0);
+        const offH = Math.max(1, py1 - py0);
 
         // Fast scan + FNV hash over chunk + 1-tile border to skip fully-explored or fully-shrouded chunks!
         let allExploredWithBorder = true;
@@ -1647,9 +1649,9 @@ export const AdventureCanvas: React.FC<AdventureCanvasProps> = ({
 
         if (allExploredWithBorder) continue;
         if (!anyExploredInside) {
-          // One fast rect covers any overhanging trees/mountains from neighboring explored chunks!
+          // One fast integer rect covers any overhanging trees/mountains from neighboring explored chunks!
           ctx.fillStyle = '#0d0a07';
-          ctx.fillRect(offsetX + x0 * tileSize - 0.5, offsetY + y0 * tileSize - 0.5, chunkDrawW + 1, chunkDrawH + 1);
+          ctx.fillRect(offsetPxX + px0, offsetPxY + py0, offW, offH);
           continue;
         }
 
@@ -1657,11 +1659,11 @@ export const AdventureCanvas: React.FC<AdventureCanvasProps> = ({
         let fogCanvas = fogChunkCacheRef.current.get(fogKey);
         if (!fogCanvas) {
           fogCanvas = document.createElement('canvas');
-          fogCanvas.width = Math.max(1, Math.ceil(chunkDrawW * dpr));
-          fogCanvas.height = Math.max(1, Math.ceil(chunkDrawH * dpr));
+          fogCanvas.width = offW;
+          fogCanvas.height = offH;
           const fgCtx = fogCanvas.getContext('2d');
           if (fgCtx) {
-            fgCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            fgCtx.setTransform(dpr, 0, 0, dpr, x0 * tileSize * dpr - px0, y0 * tileSize * dpr - py0);
             const fade = tileSize * 0.42;
             for (let y = y0; y <= y1; y++) {
               for (let x = x0; x <= x1; x++) {
@@ -1715,15 +1717,10 @@ export const AdventureCanvas: React.FC<AdventureCanvasProps> = ({
           fogChunkCacheRef.current.set(fogKey, fogCanvas);
         }
 
-        ctx.drawImage(
-          fogCanvas,
-          offsetX + x0 * tileSize,
-          offsetY + y0 * tileSize,
-          chunkDrawW,
-          chunkDrawH
-        );
+        ctx.drawImage(fogCanvas, offsetPxX + px0, offsetPxY + py0);
       }
     }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   };
 
   // Trigger a clean canvas redraw whenever game state, path, zoom, or pause state changes
