@@ -684,7 +684,15 @@ export function App() {
         onTileClick={handleTileClick}
         onTileDoubleClick={handleTileDoubleClick}
         onCameraChange={setCameraView}
-        onOpenHeroModal={() => selectedHero && setOpenHeroModal(true)}
+        onOpenHeroModal={(heroId?: string) => {
+          if (heroId) {
+            setGame((g) => (g ? { ...g, selectedHeroId: heroId } : g));
+            setPlannedPath(computeHeroSavedPath(game, heroId));
+            setOpenHeroModal(true);
+            return;
+          }
+          if (selectedHero) setOpenHeroModal(true);
+        }}
         onOpenTown={(tid) => setOpenTownId(tid)}
         onJumpCamera={jumpCamera}
         onSelectHero={(hid) => {

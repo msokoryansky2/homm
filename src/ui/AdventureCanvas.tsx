@@ -1,13 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ARTIFACTS } from '../engine/data/artifacts';
 import { FACTIONS } from '../engine/data/factions';
-import { UNITS } from '../engine/data/units';
+import { getMaxDwellingUpgradeLevel, UNITS } from '../engine/data/units';
 import { estimateArmyStrength, formatStackGroupPhrase, getHeroEffectiveStats } from '../engine/helpers';
 import { getDisplayMovement, PathStep } from '../engine/pathfinding';
-import { getFortLevel, getTownBuildDotStatus, isTownMaxedOut } from '../engine/town';
-import { GameState, Hero, MapObject, TerrainType } from '../engine/types';
+import { getTownActiveUnitId, getTownBuildDotStatus, getTownDwellingLevel, isTownMaxedOut } from '../engine/town';
+import { BuildingId, GameState, Hero, MapObject, TerrainType } from '../engine/types';
 import { getCachedImage, getScaledSprite, subscribeImageLoads } from './imageCache';
 import { getMapAtlas } from './mapTextures';
+import { getTownBuildingSprite } from './townLayouts';
 import { DelayedTooltip } from './DelayedTooltip';
 import { getEffectiveDpr, getPerfProfile, subscribePerfMode } from './perfSettings';
 import { useHorizontalSwipe, useMobileLayout } from './useMobile';
@@ -34,7 +35,7 @@ interface AdventureCanvasProps {
   onTileClick: (x: number, y: number) => void;
   onTileDoubleClick: (x: number, y: number) => void;
   onCameraChange?: (view: { cx: number; cy: number; tilesW: number; tilesH: number }) => void;
-  onOpenHeroModal?: () => void;
+  onOpenHeroModal?: (heroId?: string) => void;
   onSelectHero?: (heroId: string) => void;
   onOpenTown?: (townId: string) => void;
   onJumpCamera?: (x: number, y: number) => void;
@@ -2284,16 +2285,203 @@ export const AdventureCanvas: React.FC<AdventureCanvasProps> = ({
 
         {/* Desktop Town Pill — right below Hero Pill, identical width, mouse-swipeable across owned towns */}
         {!isMobile && selectedTown && onOpenTown && (() => {
-          const fortLv = getFortLevel(selectedTown);
-          const fortLabel = fortLv === 3 ? 'Castle' : fortLv === 2 ? 'Citadel' : fortLv === 1 ? 'Fort' : 'Unwalled';
           const dailyGold = selectedTown.buildings.includes('city_hall')
             ? 2500
             : selectedTown.buildings.includes('town_hall')
               ? 1000
               : 500;
+          const garrisonCount = selectedTown.garrison.reduce((sum, s) => sum + (s ? s.count : 0), 0);
           const availUnitsCount = Object.values(selectedTown.availableUnits).reduce((a, b) => a + (b || 0), 0);
           const townMaxed = isTownMaxedOut(selectedTown);
           const townBuildDot = getTownBuildDotStatus(state, selectedTown);
+          const f = FACTIONS[selectedTown.faction];
+          const visitingHero =
+            (selectedTown.visitingHeroId
+              ? state.heroes.find((h) => h.id === selectedTown.visitingHeroId)
+              : null) ??
+            state.heroes.find(
+              (h) => h.ownerId === selectedTown.ownerId && h.x === selectedTown.x && h.y === selectedTown.y
+            ) ??
+            null;
+
+          type BuildingPillSlot = {
+            key: string;
+            sprite: string;
+            label: string;
+            level: number;
+            maxLevel: number;
+          };
+
+          const hallLv = selectedTown.buildings.includes('city_hall')
+            ? 2
+            : selectedTown.buildings.includes('town_hall')
+              ? 1
+              : 0;
+          const fortLv = selectedTown.buildings.includes('castle')
+            ? 3
+            : selectedTown.buildings.includes('citadel')
+              ? 2
+              : selectedTown.buildings.includes('fort')
+                ? 1
+                : 0;
+          const mageLv = selectedTown.buildings.includes('mage_guild_3')
+            ? 3
+            : selectedTown.buildings.includes('mage_guild_2')
+              ? 2
+              : selectedTown.buildings.includes('mage_guild_1')
+                ? 1
+                : 0;
+          const hasTavern = selectedTown.buildings.includes('tavern');
+          const hasMarket = selectedTown.buildings.includes('marketplace');
+
+          const civicSlots: BuildingPillSlot[] = [
+            {
+              key: 'hall',
+              sprite: getTownBuildingSprite(selectedTown.faction, hallLv === 2 ? 'city_hall' : 'town_hall'),
+              label: hallLv === 2 ? 'City Hall (+2,500g/day)' : hallLv === 1 ? 'Town Hall (+1,000g/day)' : 'Town Hall — Not built',
+              level: hallLv,
+              maxLevel: 2,
+            },
+            {
+              key: 'fort',
+              sprite: getTownBuildingSprite(
+                selectedTown.faction,
+                fortLv === 3 ? 'castle' : fortLv === 2 ? 'citadel' : 'fort'
+              ),
+              label:
+                fortLv === 3
+                  ? 'Castle (Lv. 3 Fortification)'
+                  : fortLv === 2
+                    ? 'Citadel (Lv. 2 Fortification)'
+                    : fortLv === 1
+                      ? 'Fort (Lv. 1 Fortification)'
+                      : 'Fort — Not built',
+              level: fortLv,
+              maxLevel: 3,
+            },
+            {
+              key: 'mage',
+              sprite: getTownBuildingSprite(
+                selectedTown.faction,
+                mageLv === 3 ? 'mage_guild_3' : mageLv === 2 ? 'mage_guild_2' : 'mage_guild_1'
+              ),
+              label: mageLv > 0 ? `Mage Guild Lv. ${mageLv}/3` : 'Mage Guild — Not built',
+              level: mageLv,
+              maxLevel: 3,
+            },
+            {
+              key: 'tavern',
+              sprite: getTownBuildingSprite(selectedTown.faction, 'tavern'),
+              label: hasTavern ? 'Tavern (Built)' : 'Tavern — Not built',
+              level: hasTavern ? 1 : 0,
+              maxLevel: 1,
+            },
+            {
+              key: 'market',
+              sprite: getTownBuildingSprite(selectedTown.faction, 'marketplace'),
+              label: hasMarket ? 'Marketplace (Built)' : 'Marketplace — Not built',
+              level: hasMarket ? 1 : 0,
+              maxLevel: 1,
+            },
+          ];
+
+          const dwellingSlots: BuildingPillSlot[] = ([1, 2, 3, 4, 5, 6] as const).map((tier) => {
+            const bId = `dwelling_${tier}` as BuildingId;
+            const built = selectedTown.buildings.includes(bId);
+            const upgLv = getTownDwellingLevel(selectedTown, tier);
+            const maxUpg = getMaxDwellingUpgradeLevel(selectedTown.faction, tier);
+            const unitId = getTownActiveUnitId(selectedTown, tier);
+            const unitName = UNITS[unitId]?.plural ?? `Tier ${tier}`;
+            return {
+              key: bId,
+              sprite: getTownBuildingSprite(selectedTown.faction, bId),
+              label: built
+                ? `${f.dwellingNames[tier - 1]} — ${unitName}${maxUpg > 0 ? ` (Lv. ${1 + upgLv}/${1 + maxUpg})` : ''}`
+                : `${f.dwellingNames[tier - 1]} (T${tier}) — Not built`,
+              level: built ? 1 + upgLv : 0,
+              maxLevel: 1 + maxUpg,
+            };
+          });
+
+          const renderBuildingSlot = (slot: BuildingPillSlot) => {
+            const built = slot.level > 0;
+            const maxedSlot = built && slot.level >= slot.maxLevel;
+            return (
+              <DelayedTooltip key={slot.key} content={slot.label}>
+                <div
+                  style={{
+                    position: 'relative',
+                    height: 26,
+                    borderRadius: 3,
+                    background: built
+                      ? 'radial-gradient(circle, #352517 0%, #150e09 100%)'
+                      : 'rgba(14, 9, 5, 0.48)',
+                    border: maxedSlot
+                      ? '1px solid rgba(212, 166, 58, 0.82)'
+                      : built
+                        ? '1px solid rgba(156, 118, 48, 0.65)'
+                        : '1px solid rgba(120, 88, 34, 0.24)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    overflow: 'hidden',
+                  }}
+                >
+                  <img
+                    src={slot.sprite}
+                    alt={slot.label}
+                    draggable={false}
+                    style={{
+                      width: '88%',
+                      height: '88%',
+                      objectFit: 'contain',
+                      display: 'block',
+                      opacity: built ? 1 : 0.24,
+                      filter: built ? undefined : 'grayscale(0.95)',
+                    }}
+                  />
+                  {built && slot.maxLevel > 1 && (
+                    <div
+                      style={{
+                        position: 'absolute',
+                        right: 1,
+                        bottom: 1,
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 1.5,
+                        padding: '1px 2px',
+                        borderRadius: 3,
+                        background: 'rgba(10, 7, 4, 0.88)',
+                      }}
+                    >
+                      {Array.from({ length: slot.maxLevel }).map((_, i) => (
+                        <span
+                          key={i}
+                          style={{
+                            width: 3.5,
+                            height: 3.5,
+                            borderRadius: '50%',
+                            background:
+                              i < slot.level
+                                ? maxedSlot
+                                  ? '#4ade80'
+                                  : '#fde047'
+                                : 'rgba(203, 213, 225, 0.28)',
+                            boxShadow:
+                              i < slot.level
+                                ? maxedSlot
+                                  ? '0 0 3px rgba(74, 222, 128, 0.8)'
+                                  : '0 0 3px rgba(253, 224, 71, 0.7)'
+                                : undefined,
+                          }}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </DelayedTooltip>
+            );
+          };
 
           return (
             <div
@@ -2344,7 +2532,7 @@ export const AdventureCanvas: React.FC<AdventureCanvasProps> = ({
                   }}
                 >
                   <img
-                    src={FACTIONS[selectedTown.faction].castleSprite}
+                    src={f.castleSprite}
                     alt={selectedTown.name}
                     draggable={false}
                     style={{ width: 30, height: 30, objectFit: 'contain', display: 'block' }}
@@ -2397,7 +2585,7 @@ export const AdventureCanvas: React.FC<AdventureCanvasProps> = ({
                     </div>
                   </div>
 
-                  {/* Key Town Stats: Fortification · Daily Gold · Recruitable Units */}
+                  {/* Key Town Numbers: Daily Gold · Total Garrison Troops · Total Available Troops */}
                   <div
                     style={{
                       display: 'flex',
@@ -2410,8 +2598,10 @@ export const AdventureCanvas: React.FC<AdventureCanvasProps> = ({
                       whiteSpace: 'nowrap',
                     }}
                   >
-                    <span style={{ color: '#cbd5e1', fontWeight: 600 }}>{fortLabel}</span>
                     <span style={{ color: '#fde047', fontWeight: 700 }}>+{dailyGold.toLocaleString()}g</span>
+                    <span style={{ color: garrisonCount > 0 ? '#93c5fd' : '#94a3b8', fontWeight: 600 }}>
+                      {garrisonCount} garr
+                    </span>
                     <span style={{ color: availUnitsCount > 0 ? '#86efac' : '#94a3b8', fontWeight: 600 }}>
                       {availUnitsCount} avail
                     </span>
@@ -2419,64 +2609,79 @@ export const AdventureCanvas: React.FC<AdventureCanvasProps> = ({
                 </div>
               </div>
 
-              {/* 7-slot Garrison strip matching Hero Pill symmetry */}
+              {/* Row 1: 5 Core Civic / Defense / Magic Buildings (same width & gap as Row 2) + Visiting Hero portrait */}
               <div
                 style={{
                   display: 'grid',
-                  gridTemplateColumns: 'repeat(7, minmax(0, 1fr))',
+                  gridTemplateColumns: 'repeat(6, minmax(0, 1fr))',
+                  gap: 2,
+                  width: '100%',
+                  alignItems: 'center',
+                }}
+              >
+                {civicSlots.map(renderBuildingSlot)}
+                <div
+                  style={{
+                    height: 26,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'flex-end',
+                  }}
+                >
+                  {visitingHero && onOpenHeroModal && (
+                    <DelayedTooltip
+                      content={`${visitingHero.name} (Lv.${visitingHero.level}) — Click to open Hero Sheet`}
+                    >
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (townPillSwipe.consumeSwiped()) return;
+                          onOpenHeroModal(visitingHero.id);
+                        }}
+                        aria-label={`Open visiting hero ${visitingHero.name}`}
+                        style={{
+                          width: 26,
+                          height: 26,
+                          padding: 0,
+                          borderRadius: 4,
+                          border: '1.5px solid #d4a63a',
+                          background: '#140d09',
+                          overflow: 'hidden',
+                          cursor: 'pointer',
+                          flexShrink: 0,
+                          display: 'block',
+                          boxShadow: '0 0 6px rgba(212, 166, 58, 0.35)',
+                        }}
+                      >
+                        <img
+                          src={visitingHero.portrait}
+                          alt={visitingHero.name}
+                          draggable={false}
+                          style={{
+                            width: '100%',
+                            height: '100%',
+                            objectFit: 'cover',
+                            objectPosition: 'center top',
+                            display: 'block',
+                          }}
+                        />
+                      </button>
+                    </DelayedTooltip>
+                  )}
+                </div>
+              </div>
+
+              {/* Row 2: 6 Creature Dwellings T1–T6 (with upgrade level pips) */}
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(6, minmax(0, 1fr))',
                   gap: 2,
                   width: '100%',
                 }}
               >
-                {selectedTown.garrison.map((s, idx) => (
-                  <div
-                    key={idx}
-                    style={{
-                      position: 'relative',
-                      aspectRatio: '1 / 1',
-                      borderRadius: 3,
-                      background:
-                        s && s.count > 0
-                          ? 'radial-gradient(circle, #2b1f15 0%, #140d09 100%)'
-                          : 'rgba(14, 9, 5, 0.45)',
-                      border:
-                        s && s.count > 0
-                          ? '1px solid rgba(181, 137, 50, 0.72)'
-                          : '1px solid rgba(120, 88, 34, 0.28)',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      overflow: 'hidden',
-                    }}
-                  >
-                    {s && s.count > 0 && (
-                      <>
-                        <img
-                          src={UNITS[s.unitId].sprite}
-                          alt={UNITS[s.unitId].name}
-                          draggable={false}
-                          style={{ width: '86%', height: '86%', objectFit: 'contain', display: 'block' }}
-                        />
-                        <span
-                          style={{
-                            position: 'absolute',
-                            right: 0,
-                            bottom: 0,
-                            background: 'rgba(13, 8, 4, 0.94)',
-                            borderTopLeftRadius: 2,
-                            color: '#fef3c7',
-                            fontSize: 8,
-                            fontWeight: 700,
-                            lineHeight: 1.05,
-                            padding: '0 2px',
-                          }}
-                        >
-                          {s.count}
-                        </span>
-                      </>
-                    )}
-                  </div>
-                ))}
+                {dwellingSlots.map(renderBuildingSlot)}
               </div>
             </div>
           );
