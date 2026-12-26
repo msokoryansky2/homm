@@ -8,6 +8,7 @@ import { getTownBuildDotStatus, isTownMaxedOut } from '../engine/town';
 import { GameState } from '../engine/types';
 import { DelayedTooltip, UnitTooltipContent } from './DelayedTooltip';
 import { MusicControl } from './MusicControl';
+import { PerfControl } from './PerfControl';
 import { useMobileLayout } from './useMobile';
 
 interface SidebarHUDProps {
@@ -80,6 +81,7 @@ export const ResourceTopBar: React.FC<{
           </div>
         </DelayedTooltip>
         <MusicControl />
+        <PerfControl />
         <DelayedTooltip content="Save or Load Game">
           <button
             className={`hmm-btn hmm-btn-sm ${compactActions ? 'topbar-icon-btn' : 'topbar-action-btn'}`}
@@ -136,6 +138,7 @@ export const SidebarHUD: React.FC<SidebarHUDProps> = ({
   isAITurn,
 }) => {
   const minimapRef = useRef<HTMLCanvasElement | null>(null);
+  const minimapBaseCacheRef = useRef<{ key: string; canvas: HTMLCanvasElement } | null>(null);
   const { isMobile, viewportW, viewportH } = useMobileLayout();
   const [minimapOpen, setMinimapOpen] = useState(false);
   const [pinnedMinimap, setPinnedMinimap] = useState<boolean>(() => {
@@ -215,7 +218,7 @@ export const SidebarHUD: React.FC<SidebarHUDProps> = ({
     };
   }, []);
 
-  // Render crisp minimap
+  // Render crisp minimap (caches static terrain+fog bitmap so panning camera never re-scans 70k pixels!)
   useEffect(() => {
     const canvas = minimapRef.current;
     if (!canvas) return;
@@ -223,51 +226,72 @@ export const SidebarHUD: React.FC<SidebarHUDProps> = ({
     if (!ctx) return;
 
     const size = 264;
-    canvas.width = size;
-    canvas.height = size;
+    if (canvas.width !== size || canvas.height !== size) {
+      canvas.width = size;
+      canvas.height = size;
+    }
     const sx = size / state.width;
     const sy = size / state.height;
 
-    // Ultra-fast ImageData pixel pass (instant even on 144x144 Huge maps!)
-    const img = ctx.createImageData(size, size);
-    const data = img.data;
-    // Soft light-pastel terrain palette so Blue/Red/Gray hero, town & mine markers pop cleanly
-    const rgb: Record<string, [number, number, number]> = {
-      grass: [188, 214, 174],
-      forest: [162, 194, 166],
-      volcanic: [182, 168, 180],
-      cursed: [168, 180, 176],
-      dirt: [212, 196, 172],
-      road: [230, 218, 196],
-      water: [178, 206, 224],
-      mountain: [178, 178, 184],
-    };
-
-    const w = state.width;
-    const h = state.height;
-    for (let py = 0; py < size; py++) {
-      const ty = Math.min(h - 1, Math.floor((py * h) / size));
-      const rowOff = ty * w;
-      for (let px = 0; px < size; px++) {
-        const tx = Math.min(w - 1, Math.floor((px * w) / size));
-        const di = (py * size + px) * 4;
-        if (!human.explored[rowOff + tx]) {
-          data[di] = 12;
-          data[di + 1] = 9;
-          data[di + 2] = 7;
-          data[di + 3] = 255;
-        } else {
-          const tile = state.tiles[rowOff + tx];
-          const c = rgb[tile.terrain] ?? [180, 180, 180];
-          const shade = tile.decor === 'tree' ? 0.9 : 1;
-          data[di] = Math.round(c[0] * shade);
-          data[di + 1] = Math.round(c[1] * shade);
-          data[di + 2] = Math.round(c[2] * shade);
-          data[di + 3] = 255;
-        }
+    // Fast checksum over explored array so terrain+fog base only rebuilds when shroud actually changes
+    const exp = human.explored;
+    let expHash = 2166136261 >>> 0;
+    for (let i = 0; i < exp.length; i++) {
+      if (exp[i]) {
+        expHash = Math.imul(expHash ^ i, 16777619) >>> 0;
       }
     }
-    ctx.putImageData(img, 0, 0);
+    const baseKey = `${state.seed}|${state.width}x${state.height}|${human.id}|${expHash}`;
+
+    if (!minimapBaseCacheRef.current || minimapBaseCacheRef.current.key !== baseKey) {
+      const off = minimapBaseCacheRef.current?.canvas ?? document.createElement('canvas');
+      off.width = size;
+      off.height = size;
+      const octx = off.getContext('2d');
+      if (octx) {
+        const img = octx.createImageData(size, size);
+        const data = img.data;
+        const rgb: Record<string, [number, number, number]> = {
+          grass: [188, 214, 174],
+          forest: [162, 194, 166],
+          volcanic: [182, 168, 180],
+          cursed: [168, 180, 176],
+          dirt: [212, 196, 172],
+          road: [230, 218, 196],
+          water: [178, 206, 224],
+          mountain: [178, 178, 184],
+        };
+
+        const w = state.width;
+        const h = state.height;
+        for (let py = 0; py < size; py++) {
+          const ty = Math.min(h - 1, Math.floor((py * h) / size));
+          const rowOff = ty * w;
+          for (let px = 0; px < size; px++) {
+            const tx = Math.min(w - 1, Math.floor((px * w) / size));
+            const di = (py * size + px) * 4;
+            if (!exp[rowOff + tx]) {
+              data[di] = 12;
+              data[di + 1] = 9;
+              data[di + 2] = 7;
+              data[di + 3] = 255;
+            } else {
+              const tile = state.tiles[rowOff + tx];
+              const c = rgb[tile.terrain] ?? [180, 180, 180];
+              const shade = tile.decor === 'tree' ? 0.9 : 1;
+              data[di] = Math.round(c[0] * shade);
+              data[di + 1] = Math.round(c[1] * shade);
+              data[di + 2] = Math.round(c[2] * shade);
+              data[di + 3] = 255;
+            }
+          }
+        }
+        octx.putImageData(img, 0, 0);
+      }
+      minimapBaseCacheRef.current = { key: baseKey, canvas: off };
+    }
+
+    ctx.drawImage(minimapBaseCacheRef.current.canvas, 0, 0);
 
     const MINIMAP_ALLY = '#2563eb';
     const MINIMAP_ENEMY = '#dc2626';

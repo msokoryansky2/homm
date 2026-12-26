@@ -1456,12 +1456,13 @@ export function getAnimatedStackPose(
  */
 export function drawAnimatedUnitSprite(
   ctx: CanvasRenderingContext2D,
-  img: HTMLImageElement,
+  img: HTMLImageElement | HTMLCanvasElement,
   sz: number,
   pose: StackRenderPose,
   unitId: string,
   R: number,
-  visualScale: number
+  visualScale: number,
+  stripCount = 10
 ): void {
   const prof = getCreatureAnimProfile(unitId);
   const footOffset = R * 0.44;
@@ -1484,15 +1485,15 @@ export function drawAnimatedUnitSprite(
     if (pose.skewX !== 0) ctx.transform(1, 0, pose.skewX, 1, 0, 0);
     ctx.scale((pose.facingLeft ? -1 : 1) * pose.scaleX, pose.scaleY);
 
-    const iw = img.naturalWidth;
-    const ih = img.naturalHeight;
+    const iw = 'naturalWidth' in img ? img.naturalWidth : img.width;
+    const ih = 'naturalHeight' in img ? img.naturalHeight : img.height;
     const wingMag = prof.wingMeshAmp * pose.wingFlap;
     const waveMag = prof.bodyWaveAmp * pose.bodyWave;
 
     const blitSprite = () => {
-      if (!isGhost && iw > 0 && ih > 0 && Math.abs(wingMag) > 0.004) {
-        // 12-strip vertical wing-flap mesh! Center torso (|u| < 0.22) stays rigid while wings rise/dip with tip lag!
-        const strips = 12;
+      if (!isGhost && stripCount > 0 && iw > 0 && ih > 0 && Math.abs(wingMag) > 0.004) {
+        // Vertical wing-flap mesh! Center torso (|u| < 0.22) stays rigid while wings rise/dip with tip lag!
+        const strips = stripCount;
         const srcW = iw / strips;
         const dstW = sz / strips;
         for (let i = 0; i < strips; i++) {
@@ -1505,9 +1506,9 @@ export function drawAnimatedUnitSprite(
           const dx = -sz / 2 + i * dstW;
           ctx.drawImage(img, sx, 0, srcW, ih, dx, spriteTopOffset + dy, dstW + 0.7, sz * dhScale);
         }
-      } else if (!isGhost && iw > 0 && ih > 0 && Math.abs(waveMag) > 0.004) {
-        // 10-strip horizontal sway mesh! Bottom feet stay anchored (0 sway), upper body/necks/robes ripple organically!
-        const strips = 10;
+      } else if (!isGhost && stripCount > 0 && iw > 0 && ih > 0 && Math.abs(waveMag) > 0.004) {
+        // Horizontal sway mesh! Bottom feet stay anchored (0 sway), upper body/necks/robes ripple organically!
+        const strips = Math.max(4, Math.round(stripCount * 0.85));
         const srcH = ih / strips;
         const dstH = sz / strips;
         for (let i = 0; i < strips; i++) {
@@ -2299,18 +2300,30 @@ export function drawCombatVFX(
 
       ctx.save();
       if (ph.spellId === 'lightning_bolt') {
+        const traceBolt = () => {
+          ctx.beginPath();
+          ctx.moveTo(pTarget.x - 18, 0);
+          const segs = 7;
+          for (let i = 1; i <= segs; i++) {
+            const t = i / segs;
+            const jitter = i === segs ? 0 : (i % 2 === 0 ? 1 : -1) * 18;
+            ctx.lineTo(pTarget.x + jitter, lerp(0, pTarget.y, t));
+          }
+        };
+        // Fast layered electric halo instead of CPU shadowBlur!
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.strokeStyle = `rgba(56, 189, 248, ${(alpha * 0.35).toFixed(2)})`;
+        ctx.lineWidth = 14;
+        traceBolt();
+        ctx.stroke();
+        ctx.strokeStyle = `rgba(125, 211, 252, ${(alpha * 0.65).toFixed(2)})`;
+        ctx.lineWidth = 8;
+        traceBolt();
+        ctx.stroke();
         ctx.strokeStyle = `rgba(224, 242, 254, ${alpha.toFixed(2)})`;
-        ctx.shadowColor = '#38bdf8';
-        ctx.shadowBlur = 18;
-        ctx.lineWidth = 4.5;
-        ctx.beginPath();
-        ctx.moveTo(pTarget.x - 18, 0);
-        const segs = 7;
-        for (let i = 1; i <= segs; i++) {
-          const t = i / segs;
-          const jitter = i === segs ? 0 : (i % 2 === 0 ? 1 : -1) * 18;
-          ctx.lineTo(pTarget.x + jitter, lerp(0, pTarget.y, t));
-        }
+        ctx.lineWidth = 3.8;
+        traceBolt();
         ctx.stroke();
       } else if (ph.spellId === 'fireball' || ph.spellId === 'frost_ring') {
         const rad = R * (0.5 + easeOutCubic(u) * 2.15);

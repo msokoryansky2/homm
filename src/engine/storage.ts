@@ -120,7 +120,7 @@ function decodeBitsetB64(b64: string, len: number): number[] {
   return out;
 }
 
-function packGameState(state: GameState): PackedGameState {
+export function packGameState(state: GameState): PackedGameState {
   const townTiles: Array<[number, string]> = [];
   const objectTiles: Array<[number, string]> = [];
   const runs: string[] = [];
@@ -212,7 +212,7 @@ function unpackGameState(raw: GameState | PackedGameState): GameState {
     })),
   };
 
-  return JSON.parse(JSON.stringify(unpacked)) as GameState;
+  return unpacked;
 }
 
 function readAllSaves(): Record<string, StoredSaveEntry> {

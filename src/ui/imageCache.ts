@@ -11,11 +11,18 @@ interface CacheEntry {
 }
 
 const cache = new Map<string, CacheEntry>();
+const scaledCache = new Map<string, HTMLCanvasElement>();
+const MAX_SCALED_CACHE = 140;
 const listeners = new Set<() => void>();
 const MAX_RETRIES = 4;
+let notifyTimer: number | null = null;
 
 function notifyListeners(): void {
-  for (const fn of listeners) fn();
+  if (notifyTimer !== null) return;
+  notifyTimer = window.setTimeout(() => {
+    notifyTimer = null;
+    for (const fn of listeners) fn();
+  }, 45);
 }
 
 function loadEntry(baseSrc: string, entry: CacheEntry, onDone?: () => void): void {
@@ -65,6 +72,47 @@ export function getCachedImage(src: string): HTMLImageElement | null {
     loadEntry(src, entry);
   }
   return !entry.failed && entry.img.complete && entry.img.naturalWidth > 0 ? entry.img : null;
+}
+
+/**
+ * Returns a pre-downscaled offscreen canvas when drawing large PNG sprites (e.g., 512x512 trees/units)
+ * at small screen sizes, avoiding expensive per-frame CPU downscaling on software-rendered browsers.
+ */
+export function getScaledSprite(
+  src: string,
+  targetPixelSize: number
+): HTMLImageElement | HTMLCanvasElement | null {
+  const img = getCachedImage(src);
+  if (!img) return null;
+  const maxNat = Math.max(img.naturalWidth, img.naturalHeight);
+  // Only pre-downscale when source is meaningfully larger than destination
+  if (maxNat <= targetPixelSize * 1.45 || targetPixelSize <= 0) return img;
+
+  const bucket = Math.max(32, Math.min(256, Math.ceil(targetPixelSize / 16) * 16));
+  if (maxNat <= bucket * 1.3) return img;
+
+  const key = `${src}@${bucket}`;
+  const hit = scaledCache.get(key);
+  if (hit) return hit;
+
+  const scale = bucket / maxNat;
+  const w = Math.max(1, Math.round(img.naturalWidth * scale));
+  const h = Math.max(1, Math.round(img.naturalHeight * scale));
+  const off = document.createElement('canvas');
+  off.width = w;
+  off.height = h;
+  const octx = off.getContext('2d');
+  if (!octx) return img;
+  octx.imageSmoothingEnabled = true;
+  octx.imageSmoothingQuality = 'medium';
+  octx.drawImage(img, 0, 0, w, h);
+
+  if (scaledCache.size >= MAX_SCALED_CACHE) {
+    const firstKey = scaledCache.keys().next().value;
+    if (firstKey !== undefined) scaledCache.delete(firstKey);
+  }
+  scaledCache.set(key, off);
+  return off;
 }
 
 export function subscribeImageLoads(fn: () => void): () => void {
@@ -150,8 +198,8 @@ export function preloadCoreAssets(): void {
     ])
   );
 
-  // Load in gentle concurrent batches of 8 so mobile browsers & CDNs never drop requests
-  const CONCURRENCY = 8;
+  // Load in gentle concurrent batches of 4 after initial paint so title/first-frame stays snappy
+  const CONCURRENCY = 4;
   let cursor = 0;
 
   const pump = () => {
@@ -172,5 +220,7 @@ export function preloadCoreAssets(): void {
     loadEntry(src, entry, pump);
   };
 
-  for (let i = 0; i < CONCURRENCY; i++) pump();
+  window.setTimeout(() => {
+    for (let i = 0; i < CONCURRENCY; i++) pump();
+  }, 450);
 }

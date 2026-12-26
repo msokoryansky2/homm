@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react';
+import { getEffectiveDpr, getPerfProfile } from './perfSettings';
 
 const IMG_W = 1280;
 const IMG_H = 720;
@@ -1194,16 +1195,24 @@ export const TitleAnimatedBackdrop: React.FC<TitleAnimatedBackdropProps> = ({ sc
 
     let rafId = 0;
     let running = true;
+    let lastDrawMs = 0;
     let lastNowMs = performance.now();
 
     const render = (nowMs: number) => {
       if (!running) return;
       rafId = window.requestAnimationFrame(render);
-      const dt = Math.min(0.05, Math.max(0.001, (nowMs - lastNowMs) * 0.001));
-      lastNowMs = nowMs;
-      if (!baseReady) return;
+      if (document.hidden || !baseReady) return;
 
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const perf = getPerfProfile();
+      const minFrameMs = 1000 / Math.max(10, perf.titleFps);
+      if (lastDrawMs > 0 && nowMs - lastDrawMs < minFrameMs - 2) return;
+      lastDrawMs = nowMs;
+
+      const dt = Math.min(0.09, Math.max(0.001, (nowMs - lastNowMs) * 0.001));
+      lastNowMs = nowMs;
+
+      const dpr = getEffectiveDpr();
+      const stripPx = Math.max(2, perf.titleStripPx);
       const scroller = scrollContainerRefLatest.current?.current ?? null;
       const vw = scroller ? scroller.clientWidth : window.innerWidth;
       const vh = scroller ? scroller.clientHeight : window.innerHeight;
@@ -1495,21 +1504,19 @@ export const TitleAnimatedBackdrop: React.FC<TitleAnimatedBackdropProps> = ({ sc
       // Shared mountain wind gust envelope so the Knight's banner AND Sorceress's hair move in one unified breeze!
       const gust = 0.8 + 0.2 * Math.sin(t * 0.65);
 
-      // 2. Knight's Waving Swallowtail Banner (167 crisp 2px columns, dx=0 -> zero stair-stepping or horizontal tearing!)
+      // 2. Knight's Waving Swallowtail Banner (adaptive strip width -> 5-6x fewer drawImage calls!)
       if (flagReady && fctx) {
         fctx.clearRect(0, 0, flagBuf.width, flagBuf.height);
         fctx.imageSmoothingEnabled = true;
-        const strips = Math.floor(FLAG_W / 2); // 167 2px-wide columns for ultra-smooth curves at full width
+        const strips = Math.max(24, Math.floor(FLAG_W / stripPx));
         const srcStep = FLAG_W / strips;
         const polePinX = FLAG_W - 14;
 
         for (let i = 0; i < strips; i++) {
           const sx = i * srcStep;
           const xCenter = sx + srcStep * 0.5;
-          // 0 at pole rings -> 1 at trailing swallowtail tips
           const u = clamp01((polePinX - xCenter) / (FLAG_W - 22));
           const envelope = Math.pow(u, 1.45) * gust;
-          // Clean smooth single-harmonic traveling wave (no kinked tips, no horizontal dx gaps!)
           const dy = Math.sin(u * 4.2 - t * 2.6) * 8.5 * envelope;
 
           fctx.drawImage(
@@ -1520,12 +1527,11 @@ export const TitleAnimatedBackdrop: React.FC<TitleAnimatedBackdropProps> = ({ sc
             FLAG_H,
             12 + sx,
             FLAG_PAD_Y + dy,
-            srcStep + 0.35,
+            srcStep + 0.5,
             FLAG_H
           );
         }
 
-        // Blit animated flag cleanly onto the exact coordinates in cover-space!
         ctx.drawImage(
           flagBuf,
           ox + (FLAG_X0 - 12) * scale,
@@ -1535,11 +1541,11 @@ export const TitleAnimatedBackdrop: React.FC<TitleAnimatedBackdropProps> = ({ sc
         );
       }
 
-      // 2b. Sorceress's Flowing Golden Hair (66 1px columns, dx=0, ZERO artificial highlight/glow!)
+      // 2b. Sorceress's Flowing Golden Hair
       if (hairReady && hctx) {
         hctx.clearRect(0, 0, hairBuf.width, hairBuf.height);
         hctx.imageSmoothingEnabled = true;
-        const strips = HAIR_W; // true 1px columns for silky-smooth hair curves at any screen width
+        const strips = Math.max(10, Math.ceil(HAIR_W / stripPx));
         const srcStep = HAIR_W / strips;
         const rootPinX = HAIR_W - 8;
 
@@ -1558,7 +1564,7 @@ export const TitleAnimatedBackdrop: React.FC<TitleAnimatedBackdropProps> = ({ sc
             HAIR_H,
             7 + sx,
             HAIR_PAD_Y + dy,
-            srcStep + 0.35,
+            srcStep + 0.5,
             HAIR_H
           );
         }
@@ -1572,11 +1578,11 @@ export const TitleAnimatedBackdrop: React.FC<TitleAnimatedBackdropProps> = ({ sc
         );
       }
 
-      // 2c. Knight's Helmet Plume (80 1px columns, dx=0, subtle lesser-magnitude flutter synced to the mountain breeze!)
+      // 2c. Knight's Helmet Plume
       if (plumeReady && pctx) {
         pctx.clearRect(0, 0, plumeBuf.width, plumeBuf.height);
         pctx.imageSmoothingEnabled = true;
-        const strips = PLUME_W;
+        const strips = Math.max(12, Math.ceil(PLUME_W / stripPx));
         const srcStep = PLUME_W / strips;
         const crestPinX = PLUME_W - 12;
 
@@ -1595,7 +1601,7 @@ export const TitleAnimatedBackdrop: React.FC<TitleAnimatedBackdropProps> = ({ sc
             PLUME_H,
             7 + sx,
             PLUME_PAD_Y + dy,
-            srcStep + 0.35,
+            srcStep + 0.5,
             PLUME_H
           );
         }
@@ -1609,11 +1615,11 @@ export const TitleAnimatedBackdrop: React.FC<TitleAnimatedBackdropProps> = ({ sc
         );
       }
 
-      // 2d. Knight's Billowing Royal-Blue Cape (174 1px columns, dx=0, smooth wave synced to the mountain breeze!)
+      // 2d. Knight's Billowing Royal-Blue Cape
       if (capeReady && cctx) {
         cctx.clearRect(0, 0, capeBuf.width, capeBuf.height);
         cctx.imageSmoothingEnabled = true;
-        const strips = CAPE_W;
+        const strips = Math.max(20, Math.ceil(CAPE_W / stripPx));
         const srcStep = CAPE_W / strips;
         const shoulderPinX = CAPE_W - 14;
 
@@ -1632,7 +1638,7 @@ export const TitleAnimatedBackdrop: React.FC<TitleAnimatedBackdropProps> = ({ sc
             CAPE_H,
             8 + sx,
             CAPE_PAD_Y + dy,
-            srcStep + 0.35,
+            srcStep + 0.5,
             CAPE_H
           );
         }
@@ -1646,16 +1652,18 @@ export const TitleAnimatedBackdrop: React.FC<TitleAnimatedBackdropProps> = ({ sc
         );
       }
 
-      // 2e. Horse's White Flowing Tail (subtle 1px horizontal row-sway pinned at top root!)
+      // 2e. Horse's White Flowing Tail
       if (tailReady && tctx) {
         tctx.clearRect(0, 0, tailBuf.width, tailBuf.height);
         tctx.imageSmoothingEnabled = true;
         const pinY = 14;
-        for (let y = 0; y < TAIL_H; y++) {
-          const u = clamp01((y - pinY) / (TAIL_H - pinY));
+        const rowStep = stripPx;
+        for (let y = 0; y < TAIL_H; y += rowStep) {
+          const sh = Math.min(rowStep, TAIL_H - y);
+          const u = clamp01((y + sh * 0.5 - pinY) / (TAIL_H - pinY));
           const env = Math.pow(u, 1.48) * gust;
           const dx = Math.sin(u * 3.4 - t * 2.6 - 0.35) * 3.0 * env;
-          tctx.drawImage(tailImg, 0, y, TAIL_W, 1, TAIL_PAD_X + dx, 5 + y, TAIL_W, 1.35);
+          tctx.drawImage(tailImg, 0, y, TAIL_W, sh, TAIL_PAD_X + dx, 5 + y, TAIL_W, sh + 0.5);
         }
         ctx.drawImage(
           tailBuf,
@@ -1666,16 +1674,18 @@ export const TitleAnimatedBackdrop: React.FC<TitleAnimatedBackdropProps> = ({ sc
         );
       }
 
-      // 2f. Sorceress's Right Hanging Bell-Sleeve (subtle 1px horizontal row-sway pinned at her arm!)
+      // 2f. Sorceress's Right Hanging Bell-Sleeve
       if (sleeveRReady && srctx) {
         srctx.clearRect(0, 0, sleeveRBuf.width, sleeveRBuf.height);
         srctx.imageSmoothingEnabled = true;
         const pinY = 12;
-        for (let y = 0; y < SLEEVE_R_H; y++) {
-          const u = clamp01((y - pinY) / (SLEEVE_R_H - pinY));
+        const rowStep = stripPx;
+        for (let y = 0; y < SLEEVE_R_H; y += rowStep) {
+          const sh = Math.min(rowStep, SLEEVE_R_H - y);
+          const u = clamp01((y + sh * 0.5 - pinY) / (SLEEVE_R_H - pinY));
           const env = Math.pow(u, 1.48) * gust;
           const dx = Math.sin(u * 3.2 - t * 2.6 + 0.55) * 2.4 * env;
-          srctx.drawImage(sleeveRImg, 0, y, SLEEVE_R_W, 1, SLEEVE_PAD + dx, 5 + y, SLEEVE_R_W, 1.35);
+          srctx.drawImage(sleeveRImg, 0, y, SLEEVE_R_W, sh, SLEEVE_PAD + dx, 5 + y, SLEEVE_R_W, sh + 0.5);
         }
         ctx.drawImage(
           sleeveRBuf,
@@ -1686,26 +1696,29 @@ export const TitleAnimatedBackdrop: React.FC<TitleAnimatedBackdropProps> = ({ sc
         );
       }
 
-      // 2g. Sorceress's Left Billowing Dress Sleeve Wings (upper flutter + lower hanging tip; hand & bracer stay 100% still!)
+      // 2g. Sorceress's Left Billowing Dress Sleeve Wings
       if ((sleeveULReady || sleeveLLReady) && slctx) {
         slctx.clearRect(0, 0, sleeveLBuf.width, sleeveLBuf.height);
         slctx.imageSmoothingEnabled = true;
+        const step = stripPx;
         if (sleeveULReady) {
           const pinX = 44;
-          for (let x = 0; x < SLEEVE_L_W; x++) {
-            const u = clamp01((pinX - x) / pinX);
+          for (let x = 0; x < SLEEVE_L_W; x += step) {
+            const sw = Math.min(step, SLEEVE_L_W - x);
+            const u = clamp01((pinX - (x + sw * 0.5)) / pinX);
             const env = Math.pow(u, 1.48) * gust;
             const dy = Math.sin(u * 3.6 - t * 2.6 + 0.3) * 2.2 * env;
-            slctx.drawImage(sleeveULImg, x, 0, 1, SLEEVE_L_H, SLEEVE_PAD + x, SLEEVE_PAD + dy, 1.35, SLEEVE_L_H);
+            slctx.drawImage(sleeveULImg, x, 0, sw, SLEEVE_L_H, SLEEVE_PAD + x, SLEEVE_PAD + dy, sw + 0.5, SLEEVE_L_H);
           }
         }
         if (sleeveLLReady) {
           const pinY = 36;
-          for (let y = 0; y < SLEEVE_L_H; y++) {
-            const u = clamp01((y - pinY) / (SLEEVE_L_H - pinY));
+          for (let y = 0; y < SLEEVE_L_H; y += step) {
+            const sh = Math.min(step, SLEEVE_L_H - y);
+            const u = clamp01((y + sh * 0.5 - pinY) / (SLEEVE_L_H - pinY));
             const env = Math.pow(u, 1.48) * gust;
             const dx = Math.sin(u * 3.2 - t * 2.6 + 0.45) * 2.2 * env;
-            slctx.drawImage(sleeveLLImg, 0, y, SLEEVE_L_W, 1, SLEEVE_PAD + dx, SLEEVE_PAD + y, SLEEVE_L_W, 1.35);
+            slctx.drawImage(sleeveLLImg, 0, y, SLEEVE_L_W, sh, SLEEVE_PAD + dx, SLEEVE_PAD + y, SLEEVE_L_W, sh + 0.5);
           }
         }
         ctx.drawImage(

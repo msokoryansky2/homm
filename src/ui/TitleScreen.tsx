@@ -9,6 +9,7 @@ import { listRecentQuestConfigs, RecentQuestEntry, recordQuestConfig, SaveSlotMe
 import { DifficultyOption, FactionId, MapSizeOption, NewGameConfig, RichnessOption } from '../engine/types';
 import { DelayedTooltip } from './DelayedTooltip';
 import { MusicControl } from './MusicControl';
+import { PerfControl } from './PerfControl';
 import { TitleAnimatedBackdrop } from './TitleAnimatedBackdrop';
 import { useMobileLayout } from './useMobile';
 
@@ -156,15 +157,19 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
 
   const uiContent = (
     <>
-      {/* Discreet Top-Right Music Control */}
+      {/* Discreet Top-Right Music & Performance Controls */}
       <div
         style={{
           position: 'absolute',
           top: isMobile ? 'max(6px, env(safe-area-inset-top))' : 16,
           right: isMobile ? 10 : 20,
           zIndex: 5,
+          display: 'flex',
+          alignItems: 'center',
+          gap: 6,
         }}
       >
+        <PerfControl />
         <MusicControl />
       </div>
 

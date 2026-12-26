@@ -29,10 +29,12 @@ import {
   previewAttack,
   runAutoCombat,
 } from '../engine/combat';
+import { cloneCombatState } from '../engine/helpers';
 import { CombatSide, CombatStack, CombatState, GameState, SpellId } from '../engine/types';
-import { getCachedImage, subscribeImageLoads } from './imageCache';
+import { getCachedImage, getScaledSprite, subscribeImageLoads } from './imageCache';
 import { SpellbookModal } from './Modals';
 import { DEFAULT_TOOLTIP_DELAY_MS, DelayedTooltip, UnitTooltipContent } from './DelayedTooltip';
+import { getEffectiveDpr, getPerfProfile, subscribePerfMode } from './perfSettings';
 import { useMobileLayout } from './useMobile';
 import {
   buildCombatAnimation,
@@ -115,31 +117,73 @@ export const CombatView: React.FC<CombatViewProps> = ({
   const animRef = useRef<CombatAnimSequence | null>(null);
   const animCommittedRef = useRef(false);
   const rafIdRef = useRef<number | null>(null);
+  const dirtyRef = useRef(true);
+  const combatFloatsActiveRef = useRef(false);
   const drawBattlefieldRef = useRef<() => void>(() => {});
   const bgCacheRef = useRef<{ key: string; canvas: HTMLCanvasElement } | null>(null);
   const siegeCacheRef = useRef<{ key: string; canvas: HTMLCanvasElement } | null>(null);
 
   useEffect(() => subscribeImageLoads(() => setImgVersion((v) => v + 1)), []);
+  useEffect(
+    () =>
+      subscribePerfMode(() => {
+        bgCacheRef.current = null;
+        siegeCacheRef.current = null;
+        dirtyRef.current = true;
+      }),
+    []
+  );
+
+  // Mark battlefield dirty immediately whenever interactive state or container size changes (zero input lag!)
+  useEffect(() => {
+    dirtyRef.current = true;
+  }, [combat, hoverHex, hoverApproachHex, tacticsSelectedId, touchTarget, imgVersion, isAnimating]);
+
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => {
+      dirtyRef.current = true;
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   // Clear finished animation atomically on the exact React commit of nextState (zero 1-frame snap-back!)
   useEffect(() => {
     if (animRef.current && animCommittedRef.current && combat === animRef.current.nextState) {
       animRef.current = null;
       animCommittedRef.current = false;
+      dirtyRef.current = true;
     }
   }, [combat]);
 
-  // Single native requestAnimationFrame render loop — ZERO per-frame React re-renders!
+  // Frame-paced requestAnimationFrame render loop (adapts active vs idle FPS, skips hidden tabs, ZERO React re-renders!)
   useEffect(() => {
     let running = true;
-    const loop = () => {
+    let lastDrawMs = 0;
+    const loop = (nowMs: number) => {
       if (!running) return;
-      drawBattlefieldRef.current();
-      const cur = animRef.current;
-      if (cur && !animCommittedRef.current && performance.now() - cur.startTime >= cur.totalDuration) {
-        animCommittedRef.current = true;
-        setIsAnimating(false);
-        onUpdateCombatRef.current(cur.nextState);
+      if (!document.hidden) {
+        const cur = animRef.current;
+        if (cur && !animCommittedRef.current && performance.now() - cur.startTime >= cur.totalDuration) {
+          animCommittedRef.current = true;
+          dirtyRef.current = true;
+          drawBattlefieldRef.current();
+          lastDrawMs = nowMs;
+          setIsAnimating(false);
+          onUpdateCombatRef.current(cur.nextState);
+        } else {
+          const perf = getPerfProfile();
+          const isActiveMotion = Boolean(cur) || combatFloatsActiveRef.current;
+          const targetFps = isActiveMotion ? perf.combatActiveFps : perf.combatIdleFps;
+          const minIntervalMs = 1000 / Math.max(1, targetFps);
+          if (dirtyRef.current || nowMs - lastDrawMs >= minIntervalMs - 2) {
+            dirtyRef.current = false;
+            lastDrawMs = nowMs;
+            drawBattlefieldRef.current();
+          }
+        }
       }
       rafIdRef.current = window.requestAnimationFrame(loop);
     };
@@ -343,7 +387,7 @@ export const CombatView: React.FC<CombatViewProps> = ({
     if (activeStack.side === humanSide && !autoPlay) return;
     const delayMs = autoPlay ? 65 : 150;
     const timer = window.setTimeout(() => {
-      const cloned: CombatState = JSON.parse(JSON.stringify(combat));
+      const cloned: CombatState = cloneCombatState(combat);
       // When Auto-Play commands the player's own army, use top tactical AI regardless of map difficulty
       const aiSpellHint = executeCombatAITurn(gameState, cloned, isHumanAuto ? 'brutal' : undefined);
       commitAnimatedTransition(combat, cloned, aiSpellHint, autoPlay);
@@ -360,7 +404,7 @@ export const CombatView: React.FC<CombatViewProps> = ({
     setShowSpellbook(false);
     setConfirmFlee(null);
     if (combat.tacticsPhase) {
-      const cloned: CombatState = JSON.parse(JSON.stringify(combat));
+      const cloned: CombatState = cloneCombatState(combat);
       finishTacticsPhase(gameState, cloned);
       setTacticsSelectedId(null);
       onUpdateCombat(cloned);
@@ -371,7 +415,7 @@ export const CombatView: React.FC<CombatViewProps> = ({
   };
 
   const handleBeginBattleFromTactics = () => {
-    const cloned: CombatState = JSON.parse(JSON.stringify(combat));
+    const cloned: CombatState = cloneCombatState(combat);
     finishTacticsPhase(gameState, cloned);
     setTacticsSelectedId(null);
     onUpdateCombat(cloned);
@@ -405,10 +449,10 @@ export const CombatView: React.FC<CombatViewProps> = ({
       }
       if (!isHumanTurn) return;
       if (e.key === 'w' || e.key === 'W') {
-        const cloned: CombatState = JSON.parse(JSON.stringify(combat));
+        const cloned: CombatState = cloneCombatState(combat);
         if (performWait(gameState, cloned)) commitAnimatedTransition(combat, cloned);
       } else if (e.key === 'd' || e.key === 'D') {
-        const cloned: CombatState = JSON.parse(JSON.stringify(combat));
+        const cloned: CombatState = cloneCombatState(combat);
         if (performDefend(gameState, cloned)) commitAnimatedTransition(combat, cloned);
       } else if ((e.key === 's' || e.key === 'S') && humanCanCast) {
         setShowSpellbook(true);
@@ -447,7 +491,8 @@ export const CombatView: React.FC<CombatViewProps> = ({
     const wrap = wrapRef.current;
     if (!canvas || !wrap) return;
 
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const perf = getPerfProfile();
+    const dpr = getEffectiveDpr();
     const w = wrap.clientWidth;
     const h = wrap.clientHeight;
     if (w <= 0 || h <= 0) return;
@@ -468,9 +513,24 @@ export const CombatView: React.FC<CombatViewProps> = ({
 
     const { R, hexCenter } = getLayout(w, h);
 
-    // 1. Cached Static Backdrop + Castle Moat (rebuilt ONLY on resize/terrain/image load — eliminates per-frame createPattern GPU stalls!)
+    const drawHexPathOn = (targetCtx: CanvasRenderingContext2D, cx: number, cy: number, r: number) => {
+      targetCtx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const angle = (Math.PI / 180) * (60 * i - 30);
+        const px = cx + r * Math.cos(angle);
+        const py = cy + r * Math.sin(angle);
+        if (i === 0) targetCtx.moveTo(px, py);
+        else targetCtx.lineTo(px, py);
+      }
+      targetCtx.closePath();
+    };
+    const drawHexPath = (cx: number, cy: number, r: number) => drawHexPathOn(ctx, cx, cy, r);
+
+    // 1. Cached Static Backdrop + Castle Moat + Base Hex Grid + Static Obstacles
+    // Rebuilt ONLY on resize/terrain/obstacles/image load/perf change -> 1 single blit per frame!
     const hasMoat = Boolean(combat.siege && combat.siege.moatHexes.length > 0);
-    const bgCacheKey = `${w}x${h}@${dpr}|${combat.context.terrain}|m:${hasMoat ? 1 : 0}|v:${imgVersion}`;
+    const obsSig = combat.obstacles.map((o) => `${o.col},${o.row},${o.kind}`).join(';');
+    const bgCacheKey = `${w}x${h}@${dpr}|${perf.mode}|${combat.context.terrain}|m:${hasMoat ? 1 : 0}|o:${obsSig}|v:${imgVersion}`;
     if (!bgCacheRef.current || bgCacheRef.current.key !== bgCacheKey) {
       const off = bgCacheRef.current?.canvas ?? document.createElement('canvas');
       off.width = Math.round(w * dpr);
@@ -492,15 +552,13 @@ export const CombatView: React.FC<CombatViewProps> = ({
         if (hasMoat) {
           const moatX = (hexCenter(6, 0).x + hexCenter(6, 1).x) / 2;
           const rowPitch = hexCenter(7, 1).y - hexCenter(7, 0).y;
-          // Start right where the northern fortress wall begins (never extending into the sky!)
-          // and run down into the foreground ground where the southern wall ends!
           const topY = hexCenter(7, 0).y - rowPitch * 0.56;
           const botY = Math.min(h + 8, hexCenter(7, HEX_ROWS - 1).y + rowPitch * 0.92);
           const baseHalfW = R * 0.54;
           const terrain = combat.context.terrain;
           const gateY = hexCenter(7, 4).y;
+          const useCanvasBlur = perf.mode !== 'fast';
 
-          // Sample actual rendered backdrop colors along the outer western ground edge so banks match the live terrain!
           const sampleBackdropRgb = (sampleY: number): [number, number, number] => {
             try {
               const sx = Math.max(0, Math.min(off.width - 1, Math.round((moatX - baseHalfW - R * 0.62) * dpr)));
@@ -512,14 +570,12 @@ export const CombatView: React.FC<CombatViewProps> = ({
             }
           };
 
-          // Build a smooth vertical color-matched bank gradient directly from the live backdrop pixels!
           const bankVerticalSoil = octx.createLinearGradient(0, topY, 0, botY);
           const bankVerticalWet = octx.createLinearGradient(0, topY, 0, botY);
           for (let s = 0; s <= 6; s++) {
             const frac = s / 6;
             const sy = topY + (botY - topY) * frac;
             const [br, bgC, bb] = sampleBackdropRgb(sy);
-            // Dampened, slightly warmer-darker earth version of the exact local backdrop!
             const sr = Math.round(br * 0.68);
             const sg = Math.round(bgC * 0.64);
             const sb = Math.round(bb * 0.54);
@@ -536,16 +592,13 @@ export const CombatView: React.FC<CombatViewProps> = ({
                   ? { waterTint: 'rgba(10, 40, 44, 0.46)', foam: 'rgba(195, 232, 228, 0.20)', stone: '#575349', tuft: '#3d5e2c' }
                   : { waterTint: 'rgba(14, 52, 74, 0.36)', foam: 'rgba(210, 238, 248, 0.24)', stone: '#6b6557', tuft: '#537532' };
 
-          // Organic undulating left & right bank contours that round naturally at top & bottom wall ends!
           const steps = 40;
           const endPinch = (t: number) => {
-            // Smooth rounded cove taper at top (t near 0) and gentle taper at bottom end (t near 1)
             const topCurve = t < 0.09 ? Math.sin((t / 0.09) * Math.PI * 0.5) : 1;
             const botCurve = t > 0.93 ? Math.sin(((1 - t) / 0.07) * Math.PI * 0.5) : 1;
             return Math.min(topCurve, botCurve);
           };
           const centerCurve = (t: number) => {
-            // Gently curves slightly east toward the northern wall corner at topY so it hugs the fortress!
             return t < 0.14 ? Math.pow((0.14 - t) / 0.14, 2) * R * 0.38 : 0;
           };
           const leftEdge = (y: number, extra: number) => {
@@ -587,35 +640,32 @@ export const CombatView: React.FC<CombatViewProps> = ({
 
           octx.save();
 
-          // Layer 1: Ultra-soft backdrop-sampled outer berm feathering smoothly (0% -> damp earth) into live terrain!
+          // Soft concentric berm layers (skips slow CPU Gaussian blur in Fast mode!)
           octx.save();
-          octx.filter = 'blur(14px)';
+          if (useCanvasBlur) octx.filter = 'blur(8px)';
           traceMoatContour(R * 0.42, R * 0.3);
           octx.fillStyle = bankVerticalSoil;
-          octx.globalAlpha = 0.48;
+          octx.globalAlpha = useCanvasBlur ? 0.48 : 0.24;
           octx.fill();
           octx.restore();
 
-          // Layer 2: Medium-feathered sloping recessed earthen bank (using exact local backdrop color darkened!)
           octx.save();
-          octx.filter = 'blur(6px)';
-          traceMoatContour(R * 0.18, R * 0.14);
+          if (useCanvasBlur) octx.filter = 'blur(4px)';
+          traceMoatContour(R * 0.22, R * 0.16);
           octx.fillStyle = bankVerticalSoil;
-          octx.globalAlpha = 0.62;
+          octx.globalAlpha = useCanvasBlur ? 0.62 : 0.44;
           octx.fill();
           octx.restore();
 
-          // Layer 3: Soft wet recessed mud shelf hugging the sunken waterline
           octx.save();
-          octx.filter = 'blur(2.5px)';
-          traceMoatContour(R * 0.06, R * 0.05);
+          if (useCanvasBlur) octx.filter = 'blur(2px)';
+          traceMoatContour(R * 0.07, R * 0.06);
           octx.fillStyle = bankVerticalWet;
           octx.globalAlpha = 0.72;
           octx.fill();
           octx.restore();
 
-          // Layer 4: Softly feathered clipped water trench (rendered into tiny temp canvas with blurred alpha edge
-          // so the water meets the wet mud bank organically with ZERO hard razor clip line!)
+          // Clipped water trench
           const moatTmp = document.createElement('canvas');
           moatTmp.width = off.width;
           moatTmp.height = off.height;
@@ -633,7 +683,6 @@ export const CombatView: React.FC<CombatViewProps> = ({
               mctx.fillRect(moatX - baseHalfW * 2, topY - 10, baseHalfW * 4, botY - topY + 20);
             }
 
-            // Biome water color grading + recessed canyon shadow
             mctx.fillStyle = waterStyle.waterTint;
             mctx.fillRect(moatX - baseHalfW * 2, topY - 10, baseHalfW * 4, botY - topY + 20);
 
@@ -646,7 +695,6 @@ export const CombatView: React.FC<CombatViewProps> = ({
             mctx.fillStyle = trenchGrad;
             mctx.fillRect(moatX - baseHalfW * 2, topY - 10, baseHalfW * 4, botY - topY + 20);
 
-            // Subtle sunlit western shoreline highlight + horizontal surface ripples
             mctx.strokeStyle = waterStyle.foam;
             mctx.lineWidth = 2;
             mctx.beginPath();
@@ -674,9 +722,8 @@ export const CombatView: React.FC<CombatViewProps> = ({
               mctx.stroke();
             }
 
-            // Soft feathered destination-in mask so water fades organically into the wet earth bank!
             mctx.globalCompositeOperation = 'destination-in';
-            mctx.filter = 'blur(3.2px)';
+            if (useCanvasBlur) mctx.filter = 'blur(2.4px)';
             mctx.beginPath();
             for (let i = 0; i <= steps; i++) {
               const y = topY + ((botY - topY) * i) / steps;
@@ -695,7 +742,6 @@ export const CombatView: React.FC<CombatViewProps> = ({
             octx.drawImage(moatTmp, 0, 0, w, h);
           }
 
-          // Layer 5: Subtle shoreline pebbles & tiny terrain grass tufts hugging the blended outer bank
           for (let i = 2; i < 24; i++) {
             const py = topY + ((botY - topY) * i) / 24;
             if (Math.abs(py - gateY) < R * 0.65) continue;
@@ -737,22 +783,52 @@ export const CombatView: React.FC<CombatViewProps> = ({
 
           octx.restore();
         }
+
+        // Bake static base hex grid lines into background cache (eliminates 99 per-frame path strokes!)
+        octx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+        octx.lineWidth = 1;
+        octx.beginPath();
+        for (let r = 0; r < HEX_ROWS; r++) {
+          for (let c = 0; c < HEX_COLS; c++) {
+            const { x, y } = hexCenter(c, r);
+            for (let i = 0; i < 6; i++) {
+              const angle = (Math.PI / 180) * (60 * i - 30);
+              const px = x + (R - 1) * Math.cos(angle);
+              const py = y + (R - 1) * Math.sin(angle);
+              if (i === 0) octx.moveTo(px, py);
+              else octx.lineTo(px, py);
+            }
+            octx.closePath();
+          }
+        }
+        octx.stroke();
+
+        // Bake static terrain obstacles into background cache (eliminates per-frame obstacle downscaling!)
+        for (const obs of combat.obstacles) {
+          const { x, y } = hexCenter(obs.col, obs.row);
+          octx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+          octx.beginPath();
+          octx.ellipse(x + 2, y + R * 0.36, R * 0.66, R * 0.28, 0, 0, Math.PI * 2);
+          octx.fill();
+
+          const obsPath =
+            obs.kind === 'log'
+              ? './assets/props/obs_log.png'
+              : obs.kind === 'crystal'
+                ? './assets/props/obs_crystal.png'
+                : (obs.col + obs.row) % 3 === 0
+                  ? './assets/props/obs_pillar.png'
+                  : './assets/props/obs_boulder.png';
+          const osz = R * 1.72;
+          const obsImg = getScaledSprite(obsPath, osz * dpr);
+          if (obsImg) {
+            octx.drawImage(obsImg, x - osz / 2, y - osz * 0.56, osz, osz);
+          }
+        }
       }
       bgCacheRef.current = { key: bgCacheKey, canvas: off };
     }
     ctx.drawImage(bgCacheRef.current.canvas, 0, 0, w, h);
-
-    const drawHexPath = (cx: number, cy: number, r: number) => {
-      ctx.beginPath();
-      for (let i = 0; i < 6; i++) {
-        const angle = (Math.PI / 180) * (60 * i - 30);
-        const px = cx + r * Math.cos(angle);
-        const py = cy + r * Math.sin(angle);
-        if (i === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
-      }
-      ctx.closePath();
-    };
 
     // Spell AoE highlight set
     const spellPreviewSet = new Set<string>();
@@ -809,19 +885,33 @@ export const CombatView: React.FC<CombatViewProps> = ({
       }
     }
 
+    // Draw ONLY dynamic highlighted hexes (static base grid & obstacles are pre-baked in bgCacheRef!)
     for (let r = 0; r < HEX_ROWS; r++) {
       for (let c = 0; c < HEX_COLS; c++) {
-        const { x, y } = hexCenter(c, r);
         const key = `${c},${r}`;
         const isReach = reachable.has(key);
         const isAtk = attackableMap.has(key);
         const isHover = hoverHex?.col === c && hoverHex?.row === r;
-        const isSpellHex = spellPreviewSet.has(key);
+        const isSpellHex = Boolean(combat.selectedSpell && spellPreviewSet.has(key));
         const isSelectedApproach = Boolean(activeApproach && activeApproach.col === c && activeApproach.row === r);
         const isBreathHex = key === breathPreviewKey;
         const isCleaveHex = cleavePreviewSet.has(key);
         const isTacticsZone = isTacticsPhase && isTacticsHexValid(combat, humanSide, c, r);
 
+        if (
+          !isTacticsZone &&
+          !isReach &&
+          !isSelectedApproach &&
+          !isAtk &&
+          !isBreathHex &&
+          !isCleaveHex &&
+          !isSpellHex &&
+          !isHover
+        ) {
+          continue;
+        }
+
+        const { x, y } = hexCenter(c, r);
         drawHexPath(x, y, R - 1);
 
         if (isTacticsZone) {
@@ -849,17 +939,17 @@ export const CombatView: React.FC<CombatViewProps> = ({
           ctx.fill();
         }
 
-        ctx.strokeStyle = isSelectedApproach
-          ? '#fde047'
-          : isBreathHex || isCleaveHex
-            ? '#fb923c'
-            : isHover
-              ? 'rgba(253, 224, 71, 0.9)'
-              : isAtk
-                ? 'rgba(248, 113, 113, 0.7)'
-                : 'rgba(255, 255, 255, 0.16)';
-        ctx.lineWidth = isSelectedApproach ? 3.2 : isHover || isBreathHex || isCleaveHex ? 2.4 : 1;
-        ctx.stroke();
+        if (isSelectedApproach || isBreathHex || isCleaveHex || isHover || isAtk) {
+          ctx.strokeStyle = isSelectedApproach
+            ? '#fde047'
+            : isBreathHex || isCleaveHex
+              ? '#fb923c'
+              : isHover
+                ? 'rgba(253, 224, 71, 0.9)'
+                : 'rgba(248, 113, 113, 0.7)';
+          ctx.lineWidth = isSelectedApproach ? 3.2 : isHover || isBreathHex || isCleaveHex ? 2.4 : 1;
+          ctx.stroke();
+        }
       }
     }
 
@@ -877,30 +967,6 @@ export const CombatView: React.FC<CombatViewProps> = ({
       ctx.stroke();
       ctx.setLineDash([]);
       ctx.restore();
-    }
-
-    // 3. Draw Tactical Terrain Obstacles (100% Nano Banana painted boulders, mossy logs, volcanic crystals, ruins!)
-    for (const obs of combat.obstacles) {
-      const { x, y } = hexCenter(obs.col, obs.row);
-      // Ground shadow
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
-      ctx.beginPath();
-      ctx.ellipse(x + 2, y + R * 0.36, R * 0.66, R * 0.28, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      const obsPath =
-        obs.kind === 'log'
-          ? './assets/props/obs_log.png'
-          : obs.kind === 'crystal'
-            ? './assets/props/obs_crystal.png'
-            : (obs.col + obs.row) % 3 === 0
-              ? './assets/props/obs_pillar.png'
-              : './assets/props/obs_boulder.png';
-      const obsImg = getCachedImage(obsPath);
-      if (obsImg) {
-        const osz = R * 1.72;
-        ctx.drawImage(obsImg, x - osz / 2, y - osz * 0.56, osz, osz);
-      }
     }
 
     const siegeForRender =
@@ -1210,11 +1276,16 @@ export const CombatView: React.FC<CombatViewProps> = ({
       );
       ctx.fill();
 
-      // Unit Sprite (ground-pivoted, gait-sheared, real wing-flap & cloak/neck strip-mesh + afterimages & themed impact flash!)
-      const img = getCachedImage(u.sprite);
+      // Unit Sprite (pre-scaled bitmap + adaptive strip-mesh for smooth software-rendered performance!)
       const sz = R * 1.9 * visualScale;
+      const img = getScaledSprite(u.sprite, sz * dpr);
       if (img) {
-        drawAnimatedUnitSprite(ctx, img, sz, pose, st.unitId, R, visualScale);
+        const stripCount = activeAnim
+          ? perf.combatWingStrips
+          : perf.combatIdleStripMesh
+            ? perf.combatWingStrips
+            : 0;
+        drawAnimatedUnitSprite(ctx, img, sz, pose, st.unitId, R, visualScale, stripCount);
       }
 
       // Animated persistent status effect auras (Shield arc, Haste sparks, Bless motes, Curse ring, Blind stars)
@@ -1277,9 +1348,17 @@ export const CombatView: React.FC<CombatViewProps> = ({
       ctx.translate(sx + Math.cos(ang) * pulse, sy + Math.sin(ang) * pulse);
       ctx.rotate(ang);
 
-      // Crisp dark drop shadow for instant readability over any unit
-      ctx.shadowColor = 'rgba(0, 0, 0, 0.9)';
-      ctx.shadowBlur = 7;
+      // Crisp dark contrast outline (avoids slow per-frame CPU shadowBlur!)
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.78)';
+      ctx.lineWidth = 4.2;
+      ctx.beginPath();
+      ctx.moveTo(-2, -4.5);
+      ctx.lineTo(18, -3.5);
+      ctx.lineTo(27, 0);
+      ctx.lineTo(18, 3.5);
+      ctx.lineTo(-2, 4.5);
+      ctx.closePath();
+      ctx.stroke();
 
       // Gleaming steel double-edged sword blade pointing right (+X = toward target)
       const bladeGrad = ctx.createLinearGradient(-4, -5, 26, 5);
@@ -1351,18 +1430,14 @@ export const CombatView: React.FC<CombatViewProps> = ({
       ctx.arc(0, 0, 24, 0, Math.PI * 2);
       ctx.fill();
 
-      // Crisp dark drop shadow for instant contrast over any creature
-      ctx.shadowColor = 'rgba(0, 0, 0, 0.92)';
-      ctx.shadowBlur = 8;
-
-      // Classic jagged lightning bolt
+      // Crisp dark outline (avoids slow per-frame CPU shadowBlur!)
       const boltGrad = ctx.createLinearGradient(-8, -22, 10, 22);
       boltGrad.addColorStop(0, '#ffffff');
       boltGrad.addColorStop(0.45, coreColor);
       boltGrad.addColorStop(1, isHalfRange ? '#f59e0b' : '#facc15');
       ctx.fillStyle = boltGrad;
       ctx.strokeStyle = '#0f172a';
-      ctx.lineWidth = 1.8;
+      ctx.lineWidth = 3.2;
       ctx.lineJoin = 'round';
       ctx.beginPath();
       ctx.moveTo(5, -22);
@@ -1415,11 +1490,14 @@ export const CombatView: React.FC<CombatViewProps> = ({
         ctx.translate(pTo.x, pTo.y - 4);
         ctx.scale(pulse, pulse);
 
-        // Subtle golden targeting reticle around target center
+        // Subtle golden targeting reticle around target center (crisp dark halo instead of CPU shadowBlur!)
+        ctx.strokeStyle = 'rgba(0, 0, 0, 0.75)';
+        ctx.lineWidth = 3.6;
+        ctx.beginPath();
+        ctx.arc(0, 0, 16, 0, Math.PI * 2);
+        ctx.stroke();
         ctx.strokeStyle = isHalfRange ? 'rgba(251, 191, 36, 0.72)' : 'rgba(254, 240, 138, 0.85)';
         ctx.lineWidth = 1.7;
-        ctx.shadowColor = 'rgba(0, 0, 0, 0.9)';
-        ctx.shadowBlur = 6;
         ctx.beginPath();
         ctx.arc(0, 0, 16, 0, Math.PI * 2);
         ctx.stroke();
@@ -1567,9 +1645,11 @@ export const CombatView: React.FC<CombatViewProps> = ({
         })()
       : combat.floatingTexts;
 
+    let anyRecentFloat = false;
     for (const ft of visibleFloats) {
       const age = now - ft.createdAt;
       if (age > 1700) continue;
+      anyRecentFloat = true;
       const { x, y } = hexCenter(ft.col, ft.row);
       const lift = (age / 1700) * 34;
       const alpha = Math.max(0, 1 - age / 1700);
@@ -1584,6 +1664,7 @@ export const CombatView: React.FC<CombatViewProps> = ({
       ctx.fillText(ft.text, x, y - R * 0.45 - lift);
       ctx.restore();
     }
+    combatFloatsActiveRef.current = anyRecentFloat;
     ctx.restore();
   };
 
@@ -1652,7 +1733,7 @@ export const CombatView: React.FC<CombatViewProps> = ({
       clearTouchTarget();
       return;
     }
-    const cloned: CombatState = JSON.parse(JSON.stringify(combat));
+    const cloned: CombatState = cloneCombatState(combat);
     const chosenApproach = atkInfo.isRanged ? null : touchTarget.approach;
     const moveHex =
       chosenApproach && !chosenApproach.isCurrent
@@ -1685,7 +1766,7 @@ export const CombatView: React.FC<CombatViewProps> = ({
         setTacticsSelectedId(null);
         return;
       }
-      const cloned: CombatState = JSON.parse(JSON.stringify(combat));
+      const cloned: CombatState = cloneCombatState(combat);
       if (moveOrSwapTacticsStack(cloned, tacticsSelectedId, hex.col, hex.row)) {
         setTacticsSelectedId(null);
         onUpdateCombat(cloned);
@@ -1710,14 +1791,14 @@ export const CombatView: React.FC<CombatViewProps> = ({
           }
           return;
         }
-        const cloned: CombatState = JSON.parse(JSON.stringify(combat));
+        const cloned: CombatState = cloneCombatState(combat);
         if (castCombatSpell(gameState, cloned, humanSide, combat.selectedSpell, hex, combat.teleportSourceStackId)) {
           commitAnimatedTransition(combat, cloned, { spellId: combat.selectedSpell, targetHex: hex });
         }
         return;
       }
 
-      const cloned: CombatState = JSON.parse(JSON.stringify(combat));
+      const cloned: CombatState = cloneCombatState(combat);
       if (castCombatSpell(gameState, cloned, humanSide, combat.selectedSpell, hex)) {
         commitAnimatedTransition(combat, cloned, { spellId: combat.selectedSpell, targetHex: hex });
       }
@@ -1779,7 +1860,7 @@ export const CombatView: React.FC<CombatViewProps> = ({
       if (touchTarget) clearTouchTarget();
     } else if (atkInfo) {
       // Desktop 1-click attack from exact cursor-selected directional melee hex
-      const cloned: CombatState = JSON.parse(JSON.stringify(combat));
+      const cloned: CombatState = cloneCombatState(combat);
       const chosenApproach = atkInfo.isRanged ? null : pickApproachHexForMouse(clientX, clientY, hex);
       const moveHex =
         chosenApproach && !chosenApproach.isCurrent
@@ -1794,7 +1875,7 @@ export const CombatView: React.FC<CombatViewProps> = ({
 
     // 3. Move to Reachable Hex?
     if (reachable.has(`${hex.col},${hex.row}`)) {
-      const cloned: CombatState = JSON.parse(JSON.stringify(combat));
+      const cloned: CombatState = cloneCombatState(combat);
       if (performMove(gameState, cloned, hex.col, hex.row)) {
         clearTouchTarget();
         commitAnimatedTransition(combat, cloned);
@@ -1862,7 +1943,7 @@ export const CombatView: React.FC<CombatViewProps> = ({
     }
     animRef.current = null;
     setIsAnimating(false);
-    const cloned: CombatState = JSON.parse(JSON.stringify(combat));
+    const cloned: CombatState = cloneCombatState(combat);
     runAutoCombat(gameState, cloned, Boolean(combat.preBattleGameStateJson));
     onUpdateCombat(cloned);
   };
@@ -2358,7 +2439,7 @@ export const CombatView: React.FC<CombatViewProps> = ({
             className="hmm-btn hmm-btn-sm"
             disabled={!isHumanTurn || isAnimating || Boolean(activeStack?.hasWaited)}
             onClick={() => {
-              const c: CombatState = JSON.parse(JSON.stringify(combat));
+              const c: CombatState = cloneCombatState(combat);
               if (performWait(gameState, c)) commitAnimatedTransition(combat, c);
             }}
           >
@@ -2368,7 +2449,7 @@ export const CombatView: React.FC<CombatViewProps> = ({
             className="hmm-btn hmm-btn-sm"
             disabled={!isHumanTurn || isAnimating}
             onClick={() => {
-              const c: CombatState = JSON.parse(JSON.stringify(combat));
+              const c: CombatState = cloneCombatState(combat);
               if (performDefend(gameState, c)) commitAnimatedTransition(combat, c);
             }}
           >
@@ -2427,7 +2508,7 @@ export const CombatView: React.FC<CombatViewProps> = ({
                   className="hmm-btn hmm-btn-sm"
                   disabled={!isHumanTurn || isAnimating || Boolean(activeStack?.hasWaited)}
                   onClick={() => {
-                    const c: CombatState = JSON.parse(JSON.stringify(combat));
+                    const c: CombatState = cloneCombatState(combat);
                     if (performWait(gameState, c)) commitAnimatedTransition(combat, c);
                   }}
                 >
@@ -2437,7 +2518,7 @@ export const CombatView: React.FC<CombatViewProps> = ({
                   className="hmm-btn hmm-btn-sm"
                   disabled={!isHumanTurn || isAnimating}
                   onClick={() => {
-                    const c: CombatState = JSON.parse(JSON.stringify(combat));
+                    const c: CombatState = cloneCombatState(combat);
                     if (performDefend(gameState, c)) commitAnimatedTransition(combat, c);
                   }}
                 >
@@ -2493,7 +2574,7 @@ export const CombatView: React.FC<CombatViewProps> = ({
                     style={{ width: '100%' }}
                     disabled={!isHumanTurn || isAnimating || Boolean(activeStack?.hasWaited)}
                     onClick={() => {
-                      const c: CombatState = JSON.parse(JSON.stringify(combat));
+                      const c: CombatState = cloneCombatState(combat);
                       if (performWait(gameState, c)) commitAnimatedTransition(combat, c);
                     }}
                   >
@@ -2506,7 +2587,7 @@ export const CombatView: React.FC<CombatViewProps> = ({
                     style={{ width: '100%' }}
                     disabled={!isHumanTurn || isAnimating}
                     onClick={() => {
-                      const c: CombatState = JSON.parse(JSON.stringify(combat));
+                      const c: CombatState = cloneCombatState(combat);
                       if (performDefend(gameState, c)) commitAnimatedTransition(combat, c);
                     }}
                   >
@@ -2688,7 +2769,7 @@ export const CombatView: React.FC<CombatViewProps> = ({
                 className="hmm-btn hmm-btn-danger"
                 style={{ width: 150 }}
                 onClick={() => {
-                  const cloned: CombatState = JSON.parse(JSON.stringify(combat));
+                  const cloned: CombatState = cloneCombatState(combat);
                   if (performRetreatOrSurrender(gameState, cloned, humanSide, confirmFlee === 'surrender')) {
                     setConfirmFlee(null);
                     onUpdateCombat(cloned);

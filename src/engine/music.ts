@@ -962,7 +962,7 @@ class FactionMusicEngine {
 
       const shaper = this.ctx.createWaveShaper();
       shaper.curve = preset === 'powerChord' ? this.tubeCurveCrunch : this.tubeCurveLead;
-      shaper.oversample = '2x';
+      shaper.oversample = 'none';
 
       // Warm guitar amp cabinet EQ: clean low-cut so bass guitar breathes, smooth top roll-off, zero fizz!
       const hp = this.ctx.createBiquadFilter();
@@ -1485,7 +1485,7 @@ class FactionMusicEngine {
 
   private pumpScheduler(): void {
     if (!this.settings.enabled || !this.ctx || this.ctx.state !== 'running') return;
-    const lookaheadSec = 0.12;
+    const lookaheadSec = 0.18;
     if (this.nextNoteTime < this.ctx.currentTime - 0.15) {
       this.nextNoteTime = this.ctx.currentTime + 0.02;
     }
@@ -1503,7 +1503,7 @@ class FactionMusicEngine {
     }
     this.nextNoteTime = this.ctx.currentTime + 0.03;
     this.pumpScheduler();
-    this.schedulerId = window.setInterval(() => this.pumpScheduler(), 25);
+    this.schedulerId = window.setInterval(() => this.pumpScheduler(), 60);
   }
 
   private stopLoop(): void {

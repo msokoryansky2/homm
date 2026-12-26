@@ -3,10 +3,12 @@ import { getHeroSpecialty } from './data/factions';
 import { SPELLS } from './data/spells';
 import { UNITS } from './data/units';
 import { getDifficultyProfile } from './difficulty';
+import { packGameState } from './storage';
 import {
   addLog,
   addUnitToArmy,
   awardHeroXp,
+  clearTileObject,
   equipArtifact,
   getHeroEffectiveStats,
 } from './helpers';
@@ -810,7 +812,7 @@ export function initCombat(
     floatingTexts: [],
     finished: false,
     result: null,
-    preBattleGameStateJson: captureSnapshot ? JSON.stringify(state) : undefined,
+    preBattleGameStateJson: captureSnapshot ? JSON.stringify(packGameState(state)) : undefined,
   };
 
   rebuildTurnOrder(combat);
@@ -1997,7 +1999,7 @@ export function applyCombatOutcomeToGame(state: GameState, combat: CombatState):
           awardArtifactsToHero(attackerHero, [defenderObj.vaultArtifactId]);
         }
         defenderObj.consumed = true;
-        state.tiles[defenderObj.y * state.width + defenderObj.x].objectId = undefined;
+        clearTileObject(state, defenderObj.x, defenderObj.y);
         attackerHero.x = defenderObj.x;
         attackerHero.y = defenderObj.y;
         addLog(
@@ -2024,7 +2026,7 @@ export function applyCombatOutcomeToGame(state: GameState, combat: CombatState):
         );
       } else {
         defenderObj.consumed = true;
-        state.tiles[defenderObj.y * state.width + defenderObj.x].objectId = undefined;
+        clearTileObject(state, defenderObj.x, defenderObj.y);
         attackerHero.x = defenderObj.x;
         attackerHero.y = defenderObj.y;
       }

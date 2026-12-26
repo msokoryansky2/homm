@@ -9,7 +9,7 @@ import {
 import { ARTIFACTS } from './engine/data/artifacts';
 import { executeAITurn } from './engine/ai';
 import { applyCombatOutcomeToGame, canHeroUseTactics, initCombat } from './engine/combat';
-import { equipArtifact, getHeroEffectiveStats, optimizeHeroArtifacts, unequipArtifact } from './engine/helpers';
+import { cloneGameState, equipArtifact, getHeroEffectiveStats, optimizeHeroArtifacts, unequipArtifact } from './engine/helpers';
 import { generateNewGame } from './engine/mapgen';
 import { buildMeleeCombatSession, createDefaultMeleeConfig, MeleeConfig } from './engine/melee';
 import { musicEngine } from './engine/music';
@@ -70,7 +70,7 @@ import { MeleeSetupScreen } from './ui/MeleeSetupScreen';
 import { TownScreen } from './ui/TownScreen';
 
 function cloneState(s: GameState): GameState {
-  return JSON.parse(JSON.stringify(s)) as GameState;
+  return cloneGameState(s);
 }
 
 function computeHeroSavedPath(state: GameState, heroId: string | null): PathStep[] {
@@ -546,7 +546,7 @@ export function App() {
 
   // Replay Auto-Resolved Battle Manually from pre-battle snapshot (preserving defender side on AI attacks!)
   const handleReplayManually = (preBattleJson: string, ctx: CombatContext) => {
-    const restored = JSON.parse(preBattleJson) as GameState;
+    const restored = parseImportedGameState(preBattleJson);
     const humanPlayer = restored.players.find((p) => !p.isAI);
     const attHero = restored.heroes.find((h) => h.id === ctx.attackerHeroId);
     const replaySide: CombatSide =
@@ -680,6 +680,7 @@ export function App() {
         state={game}
         plannedPath={plannedPath}
         cameraTarget={cameraTarget}
+        paused={Boolean(openTownId || activeCombat || openKingdomOverview)}
         onTileClick={handleTileClick}
         onTileDoubleClick={handleTileDoubleClick}
         onCameraChange={setCameraView}

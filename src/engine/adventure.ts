@@ -5,6 +5,7 @@ import {
   addResources,
   addUnitToArmy,
   awardHeroXp,
+  clearTileObject,
   equipArtifact,
   estimateArmyStrength,
   getHeroEffectiveStats,
@@ -387,7 +388,6 @@ function interactWithMapObject(
   obj: MapObject
 ): { openedChest: boolean } {
   const player = state.players.find((p) => p.id === hero.ownerId)!;
-  const tile = state.tiles[obj.y * state.width + obj.x];
 
   switch (obj.type) {
     case 'mine': {
@@ -404,7 +404,7 @@ function interactWithMapObject(
         addLog(state, `${hero.name} collected ${obj.resourceAmount} ${obj.resourceType}.`, 'loot');
       }
       obj.consumed = true;
-      tile.objectId = undefined;
+      clearTileObject(state, obj.x, obj.y);
       break;
     }
     case 'campfire': {
@@ -414,7 +414,7 @@ function interactWithMapObject(
       addResources(player.resources, { gold: g, [rType]: rAmt });
       addLog(state, `${hero.name} searched a Campfire: +${g} Gold & +${rAmt} ${rType}!`, 'loot');
       obj.consumed = true;
-      tile.objectId = undefined;
+      clearTileObject(state, obj.x, obj.y);
       break;
     }
     case 'treasure_chest': {
@@ -428,7 +428,7 @@ function interactWithMapObject(
           awardHeroXp(hero, xp, true);
         }
         obj.consumed = true;
-        tile.objectId = undefined;
+        clearTileObject(state, obj.x, obj.y);
       } else {
         state.pendingChest = { heroId: hero.id, objectId: obj.id, gold, xp };
         return { openedChest: true };
@@ -468,7 +468,7 @@ function interactWithMapObject(
         addLog(state, `${hero.name} discovered ${art.name} (${art.description})!`, 'loot');
       }
       obj.consumed = true;
-      tile.objectId = undefined;
+      clearTileObject(state, obj.x, obj.y);
       break;
     }
     case 'windmill': {
@@ -524,7 +524,7 @@ export function resolveTreasureChest(state: GameState, choice: 'gold' | 'xp'): v
   if (!hero || !obj) return;
   const player = state.players.find((p) => p.id === hero.ownerId)!;
   obj.consumed = true;
-  state.tiles[obj.y * state.width + obj.x].objectId = undefined;
+  clearTileObject(state, obj.x, obj.y);
 
   if (choice === 'gold') {
     addResources(player.resources, { gold: pending.gold });
@@ -548,7 +548,7 @@ export function resolveJoinOffer(state: GameState, accept: boolean): CombatConte
 
   if (accept && addUnitToArmy(hero.army, offer.unitId, offer.count)) {
     obj.consumed = true;
-    state.tiles[obj.y * state.width + obj.x].objectId = undefined;
+    clearTileObject(state, obj.x, obj.y);
     hero.x = obj.x;
     hero.y = obj.y;
     const eff = getHeroEffectiveStats(hero);
